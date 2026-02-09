@@ -1,1 +1,2 @@
-web: vendor/bin/heroku-php-apache2 -i /etc/php/conf.d/custom.ini public/
+release: composer install --ignore-platform-reqs
+web: vendor/bin/heroku-php-apache2 public/
