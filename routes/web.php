@@ -1,12 +1,11 @@
 <?php
-// routes/web.php
+
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Auth;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\PredictionController;
 use App\Http\Controllers\WeatherController;
 use App\Http\Controllers\MapController;
-use App\Http\Controllers\KnnPredictionController;
 use App\Http\Controllers\DataImportController;
 use App\Http\Controllers\ExportController;
 use App\Http\Controllers\DashboardController;
@@ -65,17 +64,27 @@ Route::middleware(['auth'])->group(function () {
     // Home Route (alias untuk dashboard)
     Route::get('/home', [HomeController::class, 'index'])->name('home');
     
+    // ==================== DASHBOARD AJAX ROUTES ====================
+    Route::post('/dashboard/update-location', [DashboardController::class, 'updateLocation'])->name('dashboard.updateLocation');
+    Route::post('/dashboard/refresh-data', [DashboardController::class, 'refreshData'])->name('dashboard.refreshData');
+    Route::get('/dashboard/chart-data', [DashboardController::class, 'getChartData'])->name('dashboard.chartData');
+    Route::post('/api/location-weather', [DashboardController::class, 'getUserLocationWeather'])->name('api.location.weather');
+    
     // ==================== PREDICTION ROUTES ====================
     Route::prefix('predictions')->group(function () {
-        // Route untuk prediksi KNN
-        Route::get('/knn', [KnnPredictionController::class, 'index'])->name('predictions.knn.index');
-        Route::post('/knn/process', [KnnPredictionController::class, 'process'])->name('predictions.knn.process');
-        Route::get('/knn/reset', [KnnPredictionController::class, 'reset'])->name('predictions.knn.reset');
-        
-        // Traditional Prediction Routes (jika masih digunakan)
+        // Route untuk halaman utama prediksi
         Route::get('/', [PredictionController::class, 'index'])->name('predictions.index');
+        
+        // Route untuk prediksi KNN
+        Route::get('/knn', [PredictionController::class, 'showKnnPage'])->name('predictions.knn.index');
+        Route::post('/knn/process', [PredictionController::class, 'processKnn'])->name('predictions.knn.process');
+        
+        // Route untuk prediksi tradisional
         Route::post('/calculate', [PredictionController::class, 'calculate'])->name('predictions.calculate');
         Route::get('/result/{id}', [PredictionController::class, 'result'])->name('predictions.result');
+        
+        // Route untuk export prediksi
+        Route::get('/export/{id}', [PredictionController::class, 'export'])->name('predictions.export');
     });
     
     // ==================== WEATHER DATA ROUTES ====================
@@ -91,15 +100,15 @@ Route::middleware(['auth'])->group(function () {
     // ==================== MAP & LOCATION ROUTES ====================
     Route::prefix('map')->group(function () {
         Route::get('/', [MapController::class, 'index'])->name('map.index');
-        Route::get('/locations', [MapController::class, 'getLocations'])->name('map.locations');
-        Route::get('/kecamatan/{id}', [MapController::class, 'getKecamatanDetail'])->name('map.kecamatan.detail');
-        Route::get('/flood-risk-zones', [MapController::class, 'getFloodRiskZones'])->name('map.flood.zones');
+        Route::get('/street-view', [MapController::class, 'streetView'])->name('map.street-view');
+        
+        // Route alternatif untuk kompatibilitas
+        Route::get('/maps', [MapController::class, 'index'])->name('maps');
         
         // Street view & coordinates
         Route::post('/coordinates', [MapController::class, 'getCoordinates'])->name('map.coordinates');
         Route::get('/street-view/{lat}/{lng}', [MapController::class, 'streetView'])->name('map.street.view');
         
-        // ========== TAMBAHAN ROUTE UNTUK PETA LIVE ==========
         // Live map routes
         Route::get('/live', [MapController::class, 'live'])->name('map.live');
         Route::get('/live/data', [MapController::class, 'getLiveData'])->name('map.live.data');
@@ -157,8 +166,18 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/search', [LocationController::class, 'search'])->name('locations.search');
     });
     
-    // ==================== EXPORT ROUTES ====================
+    // ==================== EXPORT ROUTES (DIPERBAIKI) ====================
     Route::prefix('export')->group(function () {
+        // Export dari DashboardController
+        Route::get('/dashboard/pdf', [DashboardController::class, 'downloadPDF'])->name('export.dashboard.pdf');
+        Route::get('/dashboard/download-pdf', [DashboardController::class, 'downloadPDF'])->name('dashboard.downloadPDF');
+        
+        // Export dari ExportController
+        Route::get('/rainfall/pdf', [ExportController::class, 'exportRainfallPDF'])->name('export.rainfall.pdf');
+        Route::get('/rainfall/excel', [ExportController::class, 'exportRainfallExcel'])->name('export.rainfall.excel');
+        Route::get('/stations/pdf', [ExportController::class, 'exportStationDataPDF'])->name('export.stations.pdf');
+        
+        // Existing export routes
         Route::get('/prediction/{id}', [ExportController::class, 'prediction'])->name('export.prediction');
         Route::get('/predictions/batch', [ExportController::class, 'batchPredictions'])->name('export.predictions.batch');
         Route::get('/historical-data', [ExportController::class, 'historicalData'])->name('export.historical.data');
@@ -177,7 +196,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/weather-forecast', [WeatherController::class, 'getWeatherForecast'])->name('api.weather.forecast');
         Route::get('/weather-historical', [WeatherController::class, 'getHistoricalData'])->name('api.weather.historical');
         
-        // Map API - TAMBAHAN UNTUK PETA LIVE
+        // Map API
         Route::get('/kecamatan-data', [MapController::class, 'getKecamatanData'])->name('api.map.kecamatan');
         Route::get('/locations-all', [MapController::class, 'getAllLocations'])->name('api.locations.all');
         Route::get('/flood-data', [MapController::class, 'getFloodData'])->name('api.flood.data');
@@ -192,8 +211,8 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/map/coordinates/convert', [MapController::class, 'convertCoordinates'])->name('api.map.coordinates.convert');
         
         // Prediction API
-        Route::post('/predict/knn', [KnnPredictionController::class, 'apiPredict'])->name('api.predict.knn');
-        Route::get('/predict/history/{userId}', [KnnPredictionController::class, 'apiHistory'])->name('api.predict.history');
+        Route::post('/predict/knn', [PredictionController::class, 'apiKnnPredict'])->name('api.predict.knn');
+        Route::get('/predict/history/{userId}', [PredictionController::class, 'apiHistory'])->name('api.predict.history');
         
         // Data API
         Route::get('/rainfall-stats', [HistoricalDataController::class, 'getRainfallStats'])->name('api.rainfall.stats');
@@ -234,7 +253,6 @@ Route::middleware(['auth'])->group(function () {
             return view('reports.monthly-summary');
         })->name('reports.monthly-summary');
         
-        // ========== TAMBAHAN REPORT UNTUK PETA LIVE ==========
         Route::get('/map-live', function () {
             return view('reports.map-live');
         })->name('reports.map.live');

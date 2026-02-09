@@ -10,24 +10,17 @@ class Prediction extends Model
     use HasFactory;
 
     protected $fillable = [
-        'user_id',
-        'location_name',
         'prediction_date',
-        'predicted_rainfall_mm',
-        'predicted_flood_risk',
-        'weather_condition',
-        'confidence_score'
+        'predicted_rainfall',
+        'confidence_level',
+        'algorithm_used',
+        'input_parameters'
     ];
 
     protected $casts = [
         'prediction_date' => 'date',
-        'predicted_rainfall_mm' => 'decimal:2',
-        'predicted_flood_risk' => 'decimal:2',
-        'confidence_score' => 'decimal:2'
+        'predicted_rainfall' => 'float',
+        'confidence_level' => 'float',
+        'input_parameters' => 'array'
     ];
-
-    public function user()
-    {
-        return $this->belongsTo(User::class);
-    }
 }

@@ -370,8 +370,6 @@
                     <ul class="list-unstyled mt-3">
                         <li><a href="{{ route('predictions.knn.index') }}" class="text-white text-decoration-none"><i class="fas fa-calculator me-2"></i> Prediksi KNN</a></li>
                         <li><a href="{{ route('map.index') }}" class="text-white text-decoration-none"><i class="fas fa-map me-2"></i> Peta Interaktif</a></li>
-                        <li><a href="{{ route('data.historical.index') }}" class="text-white text-decoration-none"><i class="fas fa-database me-2"></i> Data Historis</a></li>
-                        <li><a href="{{ route('reports.rainfall') }}" class="text-white text-decoration-none"><i class="fas fa-chart-bar me-2"></i> Laporan</a></li>
                     </ul>
                 </div>
             </div>

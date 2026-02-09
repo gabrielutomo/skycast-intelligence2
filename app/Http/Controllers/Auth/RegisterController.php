@@ -1,5 +1,5 @@
 <?php
-// app/Http/Controllers/Auth/RegisterController.php
+
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
@@ -15,7 +15,8 @@ class RegisterController extends Controller
 {
     use RegistersUsers;
 
-    protected $redirectTo = '/home';
+    // 1. Arahkan default redirect ke login
+    protected $redirectTo = '/login';
 
     public function __construct()
     {
@@ -46,16 +47,19 @@ class RegisterController extends Controller
 
         event(new Registered($user = $this->create($request->all())));
 
-        // Auto login setelah register
-        Auth::login($user);
-
+        // 2. JANGAN login otomatis. Langsung panggil fungsi registered.
         return $this->registered($request, $user)
                         ?: redirect($this->redirectPath());
     }
 
     protected function registered(Request $request, $user)
     {
-        // Redirect ke home setelah register sukses
-        return redirect()->route('home');
+        // 3. Pastikan tidak ada session login yang tersangkut
+        Auth::logout();
+        
+        // 4. Kirim pesan sukses ke halaman login
+        return redirect()->route('login')->with('success', 'Registrasi berhasil! Silakan login.');
     }
+
+    
 }

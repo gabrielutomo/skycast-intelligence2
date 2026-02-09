@@ -200,14 +200,7 @@
                                     </div>
                                 </form>
                             </div>
-                            
-                            <!-- Weather Info -->
-                            <div class="card-footer bg-transparent text-center py-3">
-                                <small class="text-muted">
-                                    <i class="fas fa-cloud-rain me-1"></i>
-                                    Current Rain: <span id="current-rain">-- mm</span> | 
-                                    <i class="fas fa-thermometer-half ms-2 me-1"></i>
-                                    Temp: <span id="current-temp">-- °C</span>
+                        
                                 </small>
                             </div>
                         </div>

@@ -1,66 +1,54 @@
 <?php
+// app/Models/RainfallData.php
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class RainfallData extends Model
 {
-    use HasFactory;
-
     protected $table = 'rainfall_data';
     
     protected $fillable = [
+        'kecamatan',
+        'kelurahan',
         'longitude',
         'latitude',
-        'location_name',
-        'subdistrict',
-        'rainfall_mm',
-        'temperature_c',
-        'humidity_percent',
-        'wind_speed_kmh',
-        'water_elevation_m',
-        'topography_slope_percent',
-        'land_use_type',
-        'flood_risk_percent',
-        'year',
-        'month',
-        'record_date'
+        'tanggal',
+        'curah_hujan',
+        'suhu',
+        'kelembaban',
+        'kecepatan_angin',
+        'elevasi',
+        'kemiringan',
+        'jenis_lahan',
     ];
-
+    
     protected $casts = [
-        'record_date' => 'date',
-        'rainfall_mm' => 'decimal:2',
-        'temperature_c' => 'decimal:2',
-        'humidity_percent' => 'decimal:2',
-        'wind_speed_kmh' => 'decimal:2',
-        'water_elevation_m' => 'decimal:2',
-        'topography_slope_percent' => 'decimal:2',
-        'flood_risk_percent' => 'decimal:2'
+        'tanggal' => 'date',
+        'curah_hujan' => 'decimal:2',
+        'suhu' => 'decimal:2',
+        'kelembaban' => 'decimal:2',
+        'kecepatan_angin' => 'decimal:2',
+        'elevasi' => 'decimal:2',
+        'kemiringan' => 'decimal:2',
+        'longitude' => 'decimal:6',
+        'latitude' => 'decimal:6',
     ];
-
-    public function scopeForLocation($query, $locationName)
+    
+    // Scope untuk query mudah
+    public function scopeByKecamatan($query, $kecamatan)
     {
-        return $query->where('location_name', $locationName);
+        return $query->where('kecamatan', $kecamatan);
     }
-
-    public function scopeForYear($query, $year)
+    
+    public function scopeByDateRange($query, $start, $end)
     {
-        return $query->where('year', $year);
+        return $query->whereBetween('tanggal', [$start, $end]);
     }
-
-    public function scopeForMonth($query, $month)
+    
+    public function scopeByMonth($query, $year, $month)
     {
-        return $query->where('month', $month);
-    }
-
-    public function getRiskLevelAttribute()
-    {
-        $risk = $this->flood_risk_percent;
-        
-        if ($risk >= 80) return 'Tinggi';
-        if ($risk >= 60) return 'Sedang';
-        return 'Rendah';
+        return $query->whereYear('tanggal', $year)->whereMonth('tanggal', $month);
     }
 }

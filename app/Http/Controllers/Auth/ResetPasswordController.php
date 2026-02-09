@@ -1,5 +1,5 @@
 <?php
-// app/Http/Controllers/Auth/ResetPasswordController.php
+
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
@@ -8,13 +8,14 @@ use Illuminate\Foundation\Auth\ResetsPasswords;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Str;
 
 class ResetPasswordController extends Controller
 {
     use ResetsPasswords;
 
-    protected $redirectTo = '/home';
+    // 1. Ubah redirect setelah reset password ke halaman login
+    protected $redirectTo = '/login';
 
     public function __construct()
     {
@@ -24,13 +25,12 @@ class ResetPasswordController extends Controller
     public function showResetForm(Request $request)
     {
         $token = $request->route()->parameter('token');
-        
-        // Cek jika email ada di database
         $email = $request->email;
-        $userExists = User::where('email', $email)->exists();
         
-        if (!$userExists && $email) {
-            return back()->withErrors(['email' => 'Email tidak terdaftar']);
+        // Validasi email jika ada dalam request
+        if ($email && !User::where('email', $email)->exists()) {
+            return redirect()->route('password.request')
+                ->withErrors(['email' => 'Email tidak terdaftar']);
         }
         
         return view('auth.passwords.reset')->with(
@@ -54,11 +54,21 @@ class ResetPasswordController extends Controller
         ];
     }
 
+    // 2. Modifikasi agar TIDAK login otomatis dan berikan pesan sukses
     protected function resetPassword($user, $password)
     {
         $user->password = Hash::make($password);
+        $user->setRememberToken(Str::random(60));
         $user->save();
-        
-        Auth::login($user);
+
+        // JANGAN gunakan Auth::login($user) di sini
+    }
+
+    // 3. Override fungsi sendResetResponse untuk redirect manual
+    protected function sendResetResponse(Request $request, $response)
+    {
+        return redirect($this->redirectPath())
+            ->with('status', trans($response))
+            ->with('success', 'Password berhasil diubah. Silakan login kembali.');
     }
 }
