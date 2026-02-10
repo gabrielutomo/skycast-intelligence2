@@ -17,10 +17,10 @@
         && apt-get clean \
         && rm -rf /var/lib/apt/lists/*
 
-    # Enable Apache mod_rewrite and fix MPM conflict
+    # Enable Apache mod_rewrite and fix MPM conflict by forcing symlink removal
     RUN a2enmod rewrite && \
-        a2dismod mpm_event && \
-        a2dismod mpm_worker || true && \
+        rm -f /etc/apache2/mods-enabled/mpm_event.load && \
+        rm -f /etc/apache2/mods-enabled/mpm_worker.load && \
         a2enmod mpm_prefork
 
     # Install Composer
