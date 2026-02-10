@@ -32,6 +32,22 @@ Route::get('/migrate-now', function() {
         return "<h1>Migration Failed</h1><pre>" . $e->getMessage() . "</pre>";
     }
 });
+// --- EMERGENCY SEED USER ROUTE ---
+Route::get('/seed-user', function() {
+    try {
+        $user = \App\Models\User::firstOrCreate(
+            ['email' => 'admin@skycast.com'],
+            [
+                'name' => 'Admin SkyCast',
+                'password' => \Illuminate\Support\Facades\Hash::make('password123'),
+                'email_verified_at' => now(),
+            ]
+        );
+        return "<h1>✅ User Created!</h1><pre>Email: admin@skycast.com\nPassword: password123</pre><p><a href='/login'>Go to Login</a></p>";
+    } catch (\Exception $e) {
+        return "<h1>❌ Failed</h1><pre>" . $e->getMessage() . "</pre>";
+    }
+});
 // ---------------------------------
 
 // Authentication Routes
