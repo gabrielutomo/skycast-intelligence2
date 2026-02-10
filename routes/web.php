@@ -23,6 +23,17 @@ Route::get('/', function () {
     return redirect()->route('login');
 });
 
+// --- EMERGENCY MIGRATION ROUTE ---
+Route::get('/migrate-now', function() {
+    try {
+        \Illuminate\Support\Facades\Artisan::call('migrate', ['--force' => true]);
+        return "<h1>Migration Success!</h1><pre>" . \Illuminate\Support\Facades\Artisan::output() . "</pre>";
+    } catch (\Exception $e) {
+        return "<h1>Migration Failed</h1><pre>" . $e->getMessage() . "</pre>";
+    }
+});
+// ---------------------------------
+
 // Authentication Routes
 Route::group(['namespace' => 'App\Http\Controllers\Auth'], function () {
     // Login Routes
