@@ -49,8 +49,12 @@
     RUN sed -ri -e 's!80!8080!g' /etc/apache2/sites-available/*.conf
     RUN sed -ri -e 's!80!8080!g' /etc/apache2/ports.conf
 
+    # Copy startup script
+    COPY docker-start.sh /usr/local/bin/
+    RUN chmod +x /usr/local/bin/docker-start.sh
+
     # Expose port
     EXPOSE 8080
 
-    # Start Apache
-    CMD ["apache2-foreground"]
+    # Start Apache using our custom script
+    CMD ["/usr/local/bin/docker-start.sh"]

@@ -1,0 +1,14 @@
+#!/bin/bash
+set -e
+
+# Fix MPM conflict by forcefully removing event and worker modules
+echo "Cleaning up Apache MPM configuration..."
+rm -f /etc/apache2/mods-enabled/mpm_event.load
+rm -f /etc/apache2/mods-enabled/mpm_worker.load
+
+# Ensure mpm_prefork is enabled
+a2enmod mpm_prefork || true
+
+# Start Apache
+echo "Starting Apache..."
+exec apache2-foreground
