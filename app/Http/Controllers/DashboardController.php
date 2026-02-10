@@ -123,14 +123,19 @@ class DashboardController extends Controller
         ]);
         
         // Juga simpan ke database jika user sudah login
-        if (Auth::check()) {
+    if (Auth::check()) {
+        try {
             $user = Auth::user();
             $user->last_latitude = $latitude;
             $user->last_longitude = $longitude;
             $user->last_location_area = $area;
             $user->last_location_update = Carbon::now();
             $user->save();
+        } catch (\Exception $e) {
+            // Kolom mungkin belum ada di tabel users, skip saja
+            \Log::warning('Could not save user location to DB: ' . $e->getMessage());
         }
+    }
         
         // Jika request dari AJAX atau no_redirect=true, return JSON
         if ($request->expectsJson() || $noRedirect) {

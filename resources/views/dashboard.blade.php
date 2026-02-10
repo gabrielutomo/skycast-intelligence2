@@ -1099,39 +1099,43 @@
             }
         }
         
-        // Update lokasi ke server dan refresh halaman
+        // Update lokasi ke server via AJAX (tanpa reload halaman)
         function updateUserLocation(latitude, longitude, accuracy) {
             showNotification('Mengupdate lokasi...', 'info');
             
-            // Buat form untuk submit POST request
-            const form = document.createElement('form');
-            form.method = 'POST';
-            form.action = '{{ route("dashboard.updateLocation") }}';
-            form.style.display = 'none';
-            
-            // Tambahkan CSRF token
-            const csrfToken = document.createElement('input');
-            csrfToken.type = 'hidden';
-            csrfToken.name = '_token';
-            csrfToken.value = '{{ csrf_token() }}';
-            form.appendChild(csrfToken);
-            
-            // Tambahkan data latitude dan longitude
-            const latInput = document.createElement('input');
-            latInput.type = 'hidden';
-            latInput.name = 'latitude';
-            latInput.value = latitude;
-            form.appendChild(latInput);
-            
-            const lngInput = document.createElement('input');
-            lngInput.type = 'hidden';
-            lngInput.name = 'longitude';
-            lngInput.value = longitude;
-            form.appendChild(lngInput);
-            
-            // Tambahkan ke body dan submit
-            document.body.appendChild(form);
-            form.submit();
+            fetch('{{ route("dashboard.updateLocation") }}', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                    'Accept': 'application/json'
+                },
+                body: JSON.stringify({
+                    latitude: latitude,
+                    longitude: longitude,
+                    accuracy: accuracy || 100,
+                    no_redirect: true
+                })
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    showNotification('Lokasi terdeteksi: ' + data.area, 'success');
+                    updateLocationDisplay(data.area, latitude, longitude);
+                    
+                    // Reload halaman dengan koordinat baru agar data cuaca diperbarui
+                    setTimeout(() => {
+                        window.location.href = '{{ route("dashboard") }}?selected_lat=' + latitude + '&selected_lng=' + longitude + '&selected_area=' + encodeURIComponent(data.area);
+                    }, 1000);
+                } else {
+                    showNotification('Gagal mengupdate lokasi', 'error');
+                }
+            })
+            .catch(error => {
+                console.error('Error updating location:', error);
+                // Fallback: redirect langsung dengan GET params
+                window.location.href = '{{ route("dashboard") }}?selected_lat=' + latitude + '&selected_lng=' + longitude;
+            });
         }
         
         // Update tampilan lokasi
