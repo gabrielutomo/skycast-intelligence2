@@ -33,5 +33,14 @@ if (!file_exists(__DIR__.'/../bootstrap/app.php')) {
 /** @var Application $app */
 $app = require_once __DIR__.'/../bootstrap/app.php';
 
-$app->handleRequest(Request::capture());
+try {
+    $app->handleRequest(Request::capture());
+} catch (\Throwable $e) {
+    echo "<div style='background: #f8d7da; color: #721c24; padding: 20px; font-family: monospace;'>";
+    echo "<h1>💥 FORCED DEBUG ERROR 💥</h1>";
+    echo "<h3>" . $e->getMessage() . "</h3>";
+    echo "<pre>" . $e->getTraceAsString() . "</pre>";
+    echo "</div>";
+    die();
+}
 
