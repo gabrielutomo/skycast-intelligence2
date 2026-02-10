@@ -16,8 +16,18 @@ if (file_exists($maintenance = __DIR__.'/../storage/framework/maintenance.php'))
     require $maintenance;
 }
 
+// Check for vendor/autoload.php
+if (!file_exists(__DIR__.'/../vendor/autoload.php')) {
+    die("CRITICAL ERROR: vendor/autoload.php is missing. Composer install failed.");
+}
+
 // Register the Composer autoloader...
 require __DIR__.'/../vendor/autoload.php';
+
+// Check for bootstrap/app.php
+if (!file_exists(__DIR__.'/../bootstrap/app.php')) {
+    die("CRITICAL ERROR: bootstrap/app.php is missing.");
+}
 
 // Bootstrap Laravel and handle the request...
 /** @var Application $app */
