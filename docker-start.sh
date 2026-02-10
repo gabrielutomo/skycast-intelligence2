@@ -15,6 +15,11 @@ a2enmod mpm_prefork || true
 echo "Running Database Migrations..."
 php artisan migrate --force
 
+# Clear cache and fix permissions (Crucial for 500 errors)
+echo "Clearing cache and fixing permissions..."
+php artisan optimize:clear
+chown -R www-data:www-data /var/www/html/storage /var/www/html/bootstrap/cache
+
 # Start Apache
 echo "Starting Apache..."
 exec apache2-foreground
