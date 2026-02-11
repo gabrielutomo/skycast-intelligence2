@@ -23,51 +23,6 @@ Route::get('/', function () {
     return redirect()->route('login');
 });
 
-// --- EMERGENCY MIGRATION ROUTE ---
-Route::get('/migrate-now', function() {
-    try {
-        \Illuminate\Support\Facades\Artisan::call('migrate', ['--force' => true]);
-        return "<h1>Migration Success!</h1><pre>" . \Illuminate\Support\Facades\Artisan::output() . "</pre>";
-    } catch (\Exception $e) {
-        return "<h1>Migration Failed</h1><pre>" . $e->getMessage() . "</pre>";
-    }
-});
-// --- EMERGENCY SEED USER ROUTE ---
-Route::get('/seed-user', function() {
-    try {
-        $user = \App\Models\User::firstOrCreate(
-            ['email' => 'admin@skycast.com'],
-            [
-                'name' => 'Admin SkyCast',
-                'password' => \Illuminate\Support\Facades\Hash::make('password123'),
-                'email_verified_at' => now(),
-            ]
-        );
-        return "<h1>✅ User Created!</h1><pre>Email: admin@skycast.com\nPassword: password123</pre><p><a href='/login'>Go to Login</a></p>";
-    } catch (\Exception $e) {
-        return "<h1>❌ Failed</h1><pre>" . $e->getMessage() . "</pre>";
-    }
-});
-// --- EMERGENCY SEED DATA ROUTE ---
-Route::get('/seed-data', function() {
-    try {
-        \Illuminate\Support\Facades\Artisan::call('db:seed', ['--force' => true]);
-        return "<h1>✅ Database Seeded!</h1><pre>" . \Illuminate\Support\Facades\Artisan::output() . "</pre><p><a href='/dashboard'>Go to Dashboard</a></p>";
-    } catch (\Exception $e) {
-        return "<h1>❌ Seeding Failed</h1><pre>" . $e->getMessage() . "</pre>";
-    }
-});
-// --- EMERGENCY DIAGNOSTIC ROUTE ---
-Route::get('/check-db', function() {
-    return [
-        'users' => \App\Models\User::count(),
-        'rainfall_data' => \App\Models\RainfallData::count(),
-        'kecamatans' => \App\Models\Kecamatan::count(),
-        'stations' => \App\Models\Station::count(),
-    ];
-});
-// ---------------------------------
-
 // Authentication Routes
 Route::group(['namespace' => 'App\Http\Controllers\Auth'], function () {
     // Login Routes
