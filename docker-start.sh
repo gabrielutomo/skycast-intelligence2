@@ -15,9 +15,15 @@ a2enmod mpm_prefork || true
 echo "Running Database Migrations..."
 php artisan migrate --force
 
+# Seed database if empty (idempotent - seeder checks for existing data)
+echo "Checking database seeding..."
+php artisan db:seed --force || echo "Seeding skipped or failed (non-critical)"
+
 # Clear cache and fix permissions (Crucial for 500 errors)
 echo "Clearing cache and fixing permissions..."
-php artisan optimize:clear
+php artisan config:cache
+php artisan route:cache
+php artisan view:cache
 chown -R www-data:www-data /var/www/html/storage /var/www/html/bootstrap/cache
 
 # Start Apache

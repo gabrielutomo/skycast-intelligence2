@@ -48,6 +48,15 @@ Route::get('/seed-user', function() {
         return "<h1>❌ Failed</h1><pre>" . $e->getMessage() . "</pre>";
     }
 });
+// --- EMERGENCY SEED DATA ROUTE ---
+Route::get('/seed-data', function() {
+    try {
+        \Illuminate\Support\Facades\Artisan::call('db:seed', ['--force' => true]);
+        return "<h1>✅ Database Seeded!</h1><pre>" . \Illuminate\Support\Facades\Artisan::output() . "</pre><p><a href='/dashboard'>Go to Dashboard</a></p>";
+    } catch (\Exception $e) {
+        return "<h1>❌ Seeding Failed</h1><pre>" . $e->getMessage() . "</pre>";
+    }
+});
 // ---------------------------------
 
 // Authentication Routes

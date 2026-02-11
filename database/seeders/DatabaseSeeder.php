@@ -9,6 +9,14 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
+        // Skip seeding if data already exists (prevent duplicates on restart)
+        if (DB::table('rainfall_data')->count() > 0) {
+            $this->command->info('⏭️ Database already has data, skipping seeding.');
+            return;
+        }
+        
+        $this->command->info('🌱 Starting database seeding...');
+        
         DB::statement('SET FOREIGN_KEY_CHECKS = 0');
         
         // ========== SEEDER YANG UDAH PASTI ADA ==========
