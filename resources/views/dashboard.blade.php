@@ -595,6 +595,136 @@
             box-shadow: 0 12px 30px rgba(26, 115, 232, 0.4);
         }
         
+        /* Media Queries for Responsiveness */
+        @media (max-width: 768px) {
+            .dashboard-container {
+                padding: 12px;
+            }
+
+            .top-navbar {
+                flex-direction: column;
+                gap: 15px;
+                align-items: flex-start;
+            }
+
+            .user-profile {
+                width: 100%;
+                justify-content: space-between;
+            }
+
+            .dashboard-header {
+                flex-direction: column;
+                padding: 20px;
+                text-align: center;
+                gap: 20px;
+            }
+
+            .brand-logo {
+                justify-content: center;
+            }
+
+            .time-section {
+                border-left: none;
+                border-top: 2px solid var(--light-gray);
+                padding-left: 0;
+                padding-top: 20px;
+                width: 100%;
+                text-align: center;
+            }
+
+            .time-display {
+                font-size: 2.2rem;
+            }
+
+            .action-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .action-card {
+                padding: 20px;
+            }
+
+            .action-icon {
+                width: 60px;
+                height: 60px;
+                font-size: 1.5rem;
+            }
+
+            .chart-header, .risk-header {
+                flex-direction: column;
+                gap: 15px;
+                align-items: flex-start;
+            }
+
+            .chart-actions {
+                width: 100%;
+                justify-content: space-between;
+            }
+
+            .btn {
+                padding: 8px 15px;
+                font-size: 0.85rem;
+            }
+
+            .metric-card {
+                padding: 18px;
+            }
+
+            .metric-value {
+                font-size: 1.8rem;
+            }
+
+            .risk-item {
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 12px;
+            }
+            
+            .risk-badge {
+                width: 100%;
+                text-align: center;
+            }
+
+            .modal-content {
+                width: 95% !important;
+                padding: 20px !important;
+            }
+        }
+
+        @media (max-width: 480px) {
+            .brand-logo h1 {
+                font-size: 1.5rem;
+            }
+
+            .time-display {
+                font-size: 1.8rem;
+            }
+
+            .metric-card {
+                padding: 15px;
+            }
+
+            .metric-header h4 {
+                font-size: 0.8rem;
+            }
+
+            .action-content h3 {
+                font-size: 1.2rem;
+            }
+
+            .fab {
+                width: 50px;
+                height: 50px;
+                bottom: 20px;
+                right: 20px;
+            }
+
+            .location-badge {
+                font-size: 0.8rem;
+                padding: 6px 12px;
+            }
+        }
+
         /* Animations */
         @keyframes fadeInUp {
             from {
