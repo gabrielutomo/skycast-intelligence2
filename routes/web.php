@@ -57,6 +57,15 @@ Route::get('/seed-data', function() {
         return "<h1>❌ Seeding Failed</h1><pre>" . $e->getMessage() . "</pre>";
     }
 });
+// --- EMERGENCY DIAGNOSTIC ROUTE ---
+Route::get('/check-db', function() {
+    return [
+        'users' => \App\Models\User::count(),
+        'rainfall_data' => \App\Models\RainfallData::count(),
+        'kecamatans' => \App\Models\Kecamatan::count(),
+        'stations' => \App\Models\Station::count(),
+    ];
+});
 // ---------------------------------
 
 // Authentication Routes

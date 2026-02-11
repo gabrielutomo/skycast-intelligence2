@@ -64,7 +64,7 @@ class DashboardController extends Controller
         $realTimeData = $this->getRealTimeRainfallData($userLocation);
         $weatherStations = $this->getWeatherStationsStatus();
         $kecamatanData = $this->getKecamatanData();
-        $userArea = $this->getUserAreaName($userLocation['latitude'], $userLocation['longitude']);
+        $userArea = $userLocation['area'] ?? 'Bandar Lampung';
 
         // Format koordinat untuk ditampilkan
         $userCoordinates = [
