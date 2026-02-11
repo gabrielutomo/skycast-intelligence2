@@ -45,15 +45,22 @@
             display: flex;
             justify-content: space-between;
             align-items: center;
-            padding: 15px 0;
+            padding: 12px 24px;
             margin-bottom: 20px;
-            border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+            background: rgba(255, 255, 255, 0.7);
+            backdrop-filter: blur(10px);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.3);
+            border-radius: 0 0 20px 20px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.03);
+            position: sticky;
+            top: 0;
+            z-index: 1000;
         }
         
         .user-profile {
             display: flex;
             align-items: center;
-            gap: 15px;
+            gap: 12px;
         }
         
         .profile-info {
@@ -63,17 +70,12 @@
         .profile-name {
             font-weight: 600;
             color: var(--dark);
-            font-size: 1rem;
-        }
-        
-        .profile-role {
-            font-size: 0.85rem;
-            color: var(--gray);
+            font-size: 0.95rem;
         }
         
         .profile-avatar {
-            width: 45px;
-            height: 45px;
+            width: 40px;
+            height: 40px;
             border-radius: 50%;
             background: linear-gradient(135deg, var(--primary), #4285f4);
             display: flex;
@@ -81,58 +83,61 @@
             justify-content: center;
             color: white;
             font-weight: 600;
-            font-size: 1.2rem;
+            font-size: 1.1rem;
+            border: 2px solid white;
+            box-shadow: 0 2px 8px rgba(26, 115, 232, 0.2);
         }
         
-        .logout-btn {
-            padding: 8px 20px;
-            background: transparent;
-            border: 2px solid var(--danger);
-            border-radius: 10px;
+        .logout-btn-nav {
+            padding: 6px 14px;
+            background: rgba(234, 67, 53, 0.1);
+            border: 1px solid rgba(234, 67, 53, 0.2);
+            border-radius: 8px;
             color: var(--danger);
             font-weight: 600;
-            font-size: 0.9rem;
+            font-size: 0.85rem;
             cursor: pointer;
             transition: all 0.3s ease;
             display: flex;
             align-items: center;
-            gap: 8px;
+            gap: 6px;
             text-decoration: none;
         }
         
-        .logout-btn:hover {
+        .logout-btn-nav:hover {
             background: var(--danger);
             color: white;
-            transform: translateY(-2px);
-            box-shadow: 0 5px 15px rgba(234, 67, 53, 0.2);
+            border-color: var(--danger);
         }
         
         /* Header Modern */
         .dashboard-header {
             background: var(--white);
             border-radius: 24px;
-            padding: 24px 32px;
+            padding: 30px;
             margin-bottom: 30px;
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08);
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.05);
             display: flex;
             justify-content: space-between;
             align-items: center;
-            border: 1px solid rgba(0, 0, 0, 0.05);
+            border: 1px solid rgba(0, 0, 0, 0.03);
+            position: relative;
+            overflow: hidden;
         }
         
-        .brand-section {
-            flex: 1;
-        }
-        
-        .brand-logo {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            margin-bottom: 8px;
+        .dashboard-header::after {
+            content: '';
+            position: absolute;
+            top: -50px;
+            right: -50px;
+            width: 150px;
+            height: 150px;
+            background: radial-gradient(circle, rgba(26, 115, 232, 0.05) 0%, transparent 70%);
+            border-radius: 50%;
         }
         
         .brand-logo i {
-            font-size: 2rem;
+            font-size: 2.2rem;
             color: var(--primary);
             background: linear-gradient(135deg, var(--primary), #4285f4);
             -webkit-background-clip: text;
@@ -409,6 +414,15 @@
             padding: 30px;
             box-shadow: 0 8px 30px rgba(0, 0, 0, 0.06);
             border: 1px solid rgba(0, 0, 0, 0.03);
+            min-height: 450px;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .chart-body {
+            flex: 1;
+            position: relative;
+            min-height: 350px;
         }
         
         .chart-header {
@@ -598,130 +612,92 @@
         /* Media Queries for Responsiveness */
         @media (max-width: 768px) {
             .dashboard-container {
-                padding: 12px;
+                padding: 10px;
             }
 
             .top-navbar {
-                flex-direction: column;
-                gap: 15px;
-                align-items: flex-start;
-            }
-
-            .user-profile {
-                width: 100%;
-                justify-content: space-between;
+                padding: 10px 15px;
+                border-radius: 0 0 15px 15px;
             }
 
             .dashboard-header {
                 flex-direction: column;
-                padding: 20px;
+                padding: 25px 20px;
                 text-align: center;
-                gap: 20px;
+                gap: 25px;
             }
 
-            .brand-logo {
-                justify-content: center;
+            .brand-section {
+                display: flex;
+                flex-direction: column;
+                align-items: center;
             }
 
             .time-section {
                 border-left: none;
-                border-top: 2px solid var(--light-gray);
+                border-top: 1px solid rgba(0,0,0,0.05);
                 padding-left: 0;
-                padding-top: 20px;
+                padding-top: 25px;
                 width: 100%;
-                text-align: center;
+                display: flex;
+                flex-direction: column;
+                align-items: center;
+            }
+
+            .location-controls {
+                justify-content: center;
+                margin-bottom: 20px;
+                width: 100%;
             }
 
             .time-display {
-                font-size: 2.2rem;
+                font-size: 2.8rem;
+                margin-bottom: 8px;
+            }
+
+            .chart-container {
+                min-height: 550px; /* Lebar chart di HP diperbesar */
+                padding: 20px 15px;
+            }
+
+            .chart-body {
+                min-height: 400px;
+            }
+
+            .chart-header {
+                text-align: center;
+                align-items: center;
             }
 
             .action-grid {
                 grid-template-columns: 1fr;
             }
 
-            .action-card {
-                padding: 20px;
-            }
-
-            .action-icon {
-                width: 60px;
-                height: 60px;
-                font-size: 1.5rem;
-            }
-
-            .chart-header, .risk-header {
-                flex-direction: column;
-                gap: 15px;
-                align-items: flex-start;
-            }
-
-            .chart-actions {
-                width: 100%;
-                justify-content: space-between;
-            }
-
-            .btn {
-                padding: 8px 15px;
-                font-size: 0.85rem;
-            }
-
-            .metric-card {
-                padding: 18px;
-            }
-
-            .metric-value {
-                font-size: 1.8rem;
-            }
-
             .risk-item {
                 flex-direction: column;
-                align-items: flex-start;
-                gap: 12px;
-            }
-            
-            .risk-badge {
-                width: 100%;
                 text-align: center;
+                gap: 15px;
             }
 
             .modal-content {
                 width: 95% !important;
-                padding: 20px !important;
+                padding: 25px !important;
+                max-height: 90vh;
+                overflow-y: auto;
             }
         }
 
         @media (max-width: 480px) {
-            .brand-logo h1 {
-                font-size: 1.5rem;
-            }
-
             .time-display {
-                font-size: 1.8rem;
+                font-size: 2.2rem;
+            }
+            
+            .brand-logo h1 {
+                font-size: 1.6rem;
             }
 
-            .metric-card {
-                padding: 15px;
-            }
-
-            .metric-header h4 {
-                font-size: 0.8rem;
-            }
-
-            .action-content h3 {
-                font-size: 1.2rem;
-            }
-
-            .fab {
-                width: 50px;
-                height: 50px;
-                bottom: 20px;
-                right: 20px;
-            }
-
-            .location-badge {
-                font-size: 0.8rem;
-                padding: 6px 12px;
+            .chart-container {
+                min-height: 500px;
             }
         }
 
@@ -895,52 +871,33 @@
     </style>
 </head>
 <body>
-    <!-- Top Navigation Bar dengan Profil User -->
     <div class="dashboard-container">
         <div class="top-navbar animate-in">
-            <div></div> <!-- Spacer untuk alignment -->
+            <div class="brand-logo" style="margin-bottom: 0;">
+                <i class="fas fa-cloud-sun" style="font-size: 1.5rem;"></i>
+                <h2 style="font-size: 1.1rem; font-weight: 700;">SkyCast</h2>
+            </div>
             
             <div class="user-profile">
                 <div class="profile-info">
                     <div class="profile-name" id="userName">{{ Auth::user()->name ?? 'Administrator' }}</div>
                 </div>
                 
-                <div class="user-menu">
-                    <div class="profile-avatar" id="userAvatar">
-                        {{ substr(Auth::user()->name ?? 'A', 0, 1) }}
-                    </div>
-                    
-                    <div class="user-menu-content">
-                        <div class="user-menu-item">
-                            <i class="fas fa-user-circle"></i>
-                            <span>Profil Saya</span>
-                        </div>
-                        <div class="user-menu-item">
-                            <i class="fas fa-cog"></i>
-                            <span>Pengaturan</span>
-                        </div>
-                        <div class="user-menu-item">
-                            <i class="fas fa-history"></i>
-                            <span>Aktivitas</span>
-                        </div>
-                        <div class="user-menu-divider"></div>
-                        <a href="{{ route('logout') }}" class="user-menu-item" onclick="event.preventDefault(); document.getElementById('logout-form').submit();" style="color: var(--danger);">
-                            <i class="fas fa-sign-out-alt"></i>
-                            <span>Keluar</span>
-                        </a>
-                        <!-- Form Logout Hidden -->
-                        <form id="logout-form" action="{{ route('logout') }}" method="POST" style="display: none;">
-                            @csrf
-                        </form>
-                    </div>
+                <div class="profile-avatar" id="userAvatar">
+                    {{ substr(Auth::user()->name ?? 'A', 0, 1) }}
                 </div>
                 
-                <button class="logout-btn" onclick="logout()">
+                <button class="logout-btn-nav" onclick="logout()">
                     <i class="fas fa-sign-out-alt"></i>
-                    Logout
+                    <span class="desktop-only" style="display: initial;">Logout</span>
                 </button>
             </div>
         </div>
+        
+        <!-- Form Logout Hidden -->
+        <form id="logout-form" action="{{ route('logout') }}" method="POST" style="display: none;">
+            @csrf
+        </form>
         
         <!-- Modern Header -->
         <header class="dashboard-header animate-in">
@@ -1121,10 +1078,12 @@
                         </button>
                     </div>
                 </div>
-                <canvas id="rainfallChart"></canvas>
-                <div style="margin-top: 20px; text-align: center;">
-                    <a href="{{ route('predictions.knn.index') }}" class="btn btn-solid" style="width: 100%;">
-                        <i class="fas fa-calculator"></i> Buat Prediksi dengan Data Ini
+                <div class="chart-body">
+                    <canvas id="rainfallChart"></canvas>
+                </div>
+                <div style="margin-top: 20px;">
+                    <a href="{{ route('predictions.knn.index') }}" class="btn btn-solid" style="width: 100%; justify-content: center;">
+                        <i class="fas fa-robot"></i> Buat Prediksi dengan Data Ini
                     </a>
                 </div>
             </div>
@@ -1555,17 +1514,17 @@
                 },
                 options: {
                     responsive: true,
-                    maintainAspectRatio: true,
+                    maintainAspectRatio: false,
                     plugins: {
                         legend: {
                             position: 'top',
                             labels: {
                                 color: '#202124',
                                 font: {
-                                    size: 14,
+                                    size: window.innerWidth < 768 ? 11 : 14,
                                     family: "'Segoe UI', sans-serif"
                                 },
-                                padding: 20,
+                                padding: window.innerWidth < 768 ? 10 : 20,
                                 usePointStyle: true,
                                 pointStyle: 'circle'
                             }
@@ -1822,23 +1781,10 @@
             });
             
             // Event listener untuk logout
-            document.querySelector('.logout-btn').addEventListener('click', logout);
-            
-            // Event listener untuk dropdown menu
-            const userMenu = document.querySelector('.user-menu');
-            if (userMenu) {
-                userMenu.addEventListener('click', function(e) {
-                    e.stopPropagation();
-                });
+            const navLogoutBtn = document.querySelector('.logout-btn-nav');
+            if (navLogoutBtn) {
+                navLogoutBtn.addEventListener('click', logout);
             }
-            
-            // Close dropdown ketika klik di luar
-            document.addEventListener('click', function() {
-                const menuContent = document.querySelector('.user-menu-content');
-                if (menuContent) {
-                    menuContent.style.display = 'none';
-                }
-            });
             
             // Close modal ketika klik di luar
             document.addEventListener('click', function(e) {
