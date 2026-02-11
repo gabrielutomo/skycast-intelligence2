@@ -656,15 +656,15 @@
                             Matahari & Bulan
                         </h3>
                         <div class="space-y-4">
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                <div class="flex items-center">
+                            <div class="flex flex-wrap items-center gap-6">
+                                <div class="flex items-center min-w-[140px]">
                                     <span class="material-icons-round text-yellow-500 mr-3">sunrise</span>
                                     <div>
                                         <p class="text-sm text-gray-500">Terbit Matahari</p>
                                         <p class="font-medium">05:45</p>
                                     </div>
                                 </div>
-                                <div class="flex items-center">
+                                <div class="flex items-center min-w-[140px]">
                                     <span class="material-icons-round text-indigo-500 mr-3">nightlight</span>
                                     <div>
                                         <p class="text-sm text-gray-500">Tenggelam Matahari</p>
@@ -672,8 +672,8 @@
                                     </div>
                                 </div>
                             </div>
-                            <div class="flex items-center justify-between pt-4 border-t border-gray-100">
-                                <div class="flex items-center">
+                            <div class="flex flex-wrap items-center justify-between pt-4 border-t border-gray-100 gap-4">
+                                <div class="flex items-center min-w-[140px]">
                                     <span class="material-icons-round text-gray-600 mr-3">dark_mode</span>
                                     <div>
                                         <p class="text-sm text-gray-500">Fase Bulan</p>
@@ -686,7 +686,7 @@
                                         <p class="font-medium">{{ $currentMoonPhase }}</p>
                                     </div>
                                 </div>
-                                <div class="text-3xl">{{ $currentMoonIcon }}</div>
+                                <div class="text-3xl ml-auto sm:ml-0">{{ $currentMoonIcon }}</div>
                             </div>
                         </div>
                     </div>
