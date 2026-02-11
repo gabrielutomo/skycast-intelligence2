@@ -887,7 +887,7 @@
                     {{ substr(Auth::user()->name ?? 'A', 0, 1) }}
                 </div>
                 
-                <button class="logout-btn-nav" onclick="logout()">
+                <button class="logout-btn-nav">
                     <i class="fas fa-sign-out-alt"></i>
                     <span class="desktop-only" style="display: initial;">Logout</span>
                 </button>
@@ -1761,7 +1761,7 @@
                 if (!userLocation.is_detected) {
                     getUserLocation();
                 }
-            }, 2000);
+            }, 500);
             
             // Tambahkan animasi pada card saat scroll
             const observer = new IntersectionObserver((entries) => {

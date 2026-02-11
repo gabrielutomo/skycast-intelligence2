@@ -217,6 +217,19 @@
             .time-display {
                 display: none;
             }
+            
+            /* Fix profile dropdown behavior in mobile */
+            .navbar-collapse .dropdown-menu-end {
+                left: 0 !important;
+                right: auto !important;
+            }
+            
+            .navbar-nav .dropdown-menu {
+                border: none;
+                background: var(--light-gray);
+                margin-top: 10px;
+                box-shadow: 0 5px 15px rgba(0,0,0,0.05);
+            }
         }
     </style>
     

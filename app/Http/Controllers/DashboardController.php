@@ -790,32 +790,6 @@ class DashboardController extends Controller
         return 'down';
     }
 
-    private function getRecentPredictions()
-    {
-        try {
-            return Prediction::with('user')
-                ->orderBy('created_at', 'desc')
-                ->take(6)
-                ->get()
-                ->map(function ($prediction) {
-                    return [
-                        'id' => $prediction->id,
-                        'kecamatan' => $prediction->kecamatan,
-                        'predicted_rainfall' => $prediction->predicted_rainfall,
-                        'actual_rainfall' => $prediction->actual_rainfall,
-                        'accuracy' => $prediction->actual_rainfall ? 
-                            round(100 - (abs($prediction->predicted_rainfall - $prediction->actual_rainfall) / $prediction->actual_rainfall * 100), 1) : 
-                            null,
-                        'created_at' => $prediction->created_at->format('d M H:i'),
-                        'user_name' => $prediction->user->name ?? 'System',
-                        'status' => $prediction->actual_rainfall ? 'verified' : 'pending',
-                    ];
-                });
-        } catch (\Exception $e) {
-            Log::error('Recent predictions error: ' . $e->getMessage());
-            return collect([]);
-        }
-    }
 
     private function getHighRiskAreas()
     {
@@ -887,63 +861,72 @@ class DashboardController extends Controller
 
     private function getRealTimeRainfallData($userLocation = null)
     {
-        try {
-            $data = [];
-            $now = Carbon::now();
-            
-            // Fetch all data for the last 24 hours in ONE query
-            $results = RainfallData::where('created_at', '>=', $now->copy()->subHours(23)->startOfHour())
-                ->select(
-                    DB::raw('HOUR(created_at) as hour_num'),
-                    DB::raw('AVG(suhu) as avg_temp'),
-                    DB::raw('AVG(kelembaban) as avg_humidity'),
-                    DB::raw('SUM(curah_hujan) as total_rainfall'),
-                    DB::raw('COUNT(*) as data_count')
-                )
-                ->groupBy('hour_num')
-                ->get()
-                ->keyBy('hour_num');
+        // Cache per area to make it "sat-set" (ultra fast)
+        $area = $userLocation['area'] ?? 'Bandar Lampung';
+        return Cache::remember('realtime_rainfall_' . $area, 120, function () use ($userLocation) {
+            try {
+                $data = [];
+                $now = Carbon::now();
+                
+                // Fetch all data for the last 24 hours in ONE query
+                $results = RainfallData::where('created_at', '>=', $now->copy()->subHours(23)->startOfHour())
+                    ->select(
+                        DB::raw('HOUR(created_at) as hour_num'),
+                        DB::raw('AVG(suhu) as avg_temp'),
+                        DB::raw('AVG(kelembaban) as avg_humidity'),
+                        DB::raw('SUM(curah_hujan) as total_rainfall'),
+                        DB::raw('COUNT(*) as data_count')
+                    )
+                    ->groupBy('hour_num')
+                    ->get()
+                    ->keyBy('hour_num');
 
-            $locationFactor = $userLocation ? $this->getLocationFactor($userLocation) : 1;
-            
-            for ($i = 23; $i >= 0; $i--) {
-                $hourObj = $now->copy()->subHours($i);
-                $hourNum = (int) $hourObj->format('H');
-                $hourData = $results->get($hourNum);
+                $locationFactor = $userLocation ? $this->getLocationFactor($userLocation) : 1;
                 
-                $baseRainfall = $hourData->total_rainfall ?? 0;
-                $adjustedRainfall = $baseRainfall * $locationFactor;
+                for ($i = 23; $i >= 0; $i--) {
+                    $hourObj = $now->copy()->subHours($i);
+                    $hourNum = (int) $hourObj->format('H');
+                    $hourData = $results->get($hourNum);
+                    
+                    $baseRainfall = $hourData->total_rainfall ?? 0;
+                    $adjustedRainfall = $baseRainfall * $locationFactor;
+                    
+                    $data[] = [
+                        'hour' => sprintf('%02d:00', $hourNum),
+                        'rainfall' => round($adjustedRainfall, 1),
+                        'temperature' => round(($hourData->avg_temp ?? 28) + $this->getTemperatureAdjustment($userLocation), 1),
+                        'humidity' => round(($hourData->avg_humidity ?? 75) + $this->getHumidityAdjustment($userLocation), 1),
+                        'data_points' => $hourData->data_count ?? 0,
+                        'is_adjusted' => $userLocation ? true : false,
+                    ];
+                }
                 
-                $data[] = [
-                    'hour' => sprintf('%02d:00', $hourNum),
-                    'rainfall' => round($adjustedRainfall, 1),
-                    'temperature' => round(($hourData->avg_temp ?? 28) + $this->getTemperatureAdjustment($userLocation), 1),
-                    'humidity' => round(($hourData->avg_humidity ?? 75) + $this->getHumidityAdjustment($userLocation), 1),
-                    'data_points' => $hourData->data_count ?? 0,
-                    'is_adjusted' => $userLocation ? true : false,
-                ];
+                return $data;
+                
+            } catch (\Exception $e) {
+                Log::error('Real time rainfall error: ' . $e->getMessage());
+                return $this->getFallbackRealTimeData();
             }
-            
-            return $data;
-            
-        } catch (\Exception $e) {
-            Log::error('Real time rainfall error: ' . $e->getMessage());
-            $data = [];
-            for ($i = 23; $i >= 0; $i--) {
-                $hour = date('H', strtotime("-$i hours"));
-                $data[] = [
-                    'hour' => $hour . ':00',
-                    'rainfall' => rand(0, 50) / 10,
-                    'temperature' => 28 + sin($i / 24 * 2 * pi()) * 3,
-                    'humidity' => rand(70, 90),
-                    'data_points' => rand(1, 5),
-                    'is_adjusted' => false,
-                ];
-            }
-            return $data;
-        }
+        });
     }
     
+    private function getFallbackRealTimeData()
+    {
+        $data = [];
+        for ($i = 23; $i >= 0; $i--) {
+            $hour = date('H', strtotime("-$i hours"));
+            $data[] = [
+                'hour' => $hour . ':00',
+                'rainfall' => rand(0, 50) / 10,
+                'temperature' => 28 + sin($i / 24 * 2 * pi()) * 3,
+                'humidity' => rand(70, 90),
+                'data_points' => rand(1, 5),
+                'is_adjusted' => false,
+            ];
+        }
+        return $data;
+    }
+
     private function getLocationFactor($userLocation)
     {
         if (!$userLocation) return 1;
@@ -999,29 +982,60 @@ class DashboardController extends Controller
         return 0;
     }
     
+    private function getRecentPredictions()
+    {
+        return Cache::remember('recent_predictions', 300, function() {
+            try {
+                return Prediction::with('user')
+                    ->latest()
+                    ->take(5)
+                    ->get()
+                    ->map(function ($prediction) {
+                        return [
+                            'id' => $prediction->id,
+                            'kecamatan' => $prediction->kecamatan,
+                            'predicted_rainfall' => $prediction->predicted_rainfall,
+                            'actual_rainfall' => $prediction->actual_rainfall,
+                            'accuracy' => $prediction->actual_rainfall ? 
+                                round(100 - (abs($prediction->predicted_rainfall - $prediction->actual_rainfall) / $prediction->actual_rainfall * 100), 1) : 
+                                null,
+                            'created_at' => $prediction->created_at->format('d M H:i'),
+                            'user_name' => $prediction->user->name ?? 'System',
+                            'status' => $prediction->actual_rainfall ? 'verified' : 'pending',
+                        ];
+                    });
+            } catch (\Exception $e) {
+                Log::error('Recent predictions error: ' . $e->getMessage());
+                return collect([]);
+            }
+        });
+    }
+
     private function getWeatherStationsStatus()
     {
-        try {
-            return Station::all()
-                ->map(function ($station) {
-                    return [
-                        'name' => $station->name,
-                        'status' => $station->status ?? 'active',
-                        'last_update' => $station->updated_at ? Carbon::parse($station->updated_at)->diffForHumans() : 'Never',
-                        'latitude' => $station->latitude,
-                        'longitude' => $station->longitude,
-                        'rainfall' => $station->last_rainfall ?? 0,
-                        'battery' => $station->battery_level ?? 100,
-                        'code' => $station->code,
-                        'location' => $station->location,
-                        'elevation' => $station->elevation,
-                        'coordinates' => $station->latitude . ', ' . $station->longitude
-                    ];
-                });
-        } catch (\Exception $e) {
-            Log::error('Weather stations error: ' . $e->getMessage());
-            return collect([]);
-        }
+        return Cache::remember('weather_stations_status', 300, function() {
+            try {
+                return Station::all()
+                    ->map(function ($station) {
+                        return [
+                            'name' => $station->name,
+                            'status' => $station->status ?? 'active',
+                            'last_update' => $station->updated_at ? Carbon::parse($station->updated_at)->diffForHumans() : 'Never',
+                            'latitude' => $station->latitude,
+                            'longitude' => $station->longitude,
+                            'rainfall' => $station->last_rainfall ?? 0,
+                            'battery' => $station->battery_level ?? 100,
+                            'code' => $station->code,
+                            'location' => $station->location,
+                            'elevation' => $station->elevation,
+                            'coordinates' => $station->latitude . ', ' . $station->longitude
+                        ];
+                    });
+            } catch (\Exception $e) {
+                Log::error('Weather stations error: ' . $e->getMessage());
+                return collect([]);
+            }
+        });
     }
     
     private function getKecamatanData()

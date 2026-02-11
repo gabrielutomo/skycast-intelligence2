@@ -95,7 +95,7 @@
                         </div>
                         
                         <!-- Login Card -->
-                        <div class="card border-0 shadow-lg animate__animated animate__fadeInRight">
+                        <div class="card border-0 shadow-lg animate__animated animate__fadeIn">
                             <div class="card-body p-5">
                                 <h2 class="text-center mb-4 fw-bold">
                                     <i class="fas fa-sign-in-alt me-2"></i>
@@ -199,9 +199,6 @@
                                         </p>
                                     </div>
                                 </form>
-                            </div>
-                        
-                                </small>
                             </div>
                         </div>
                         
