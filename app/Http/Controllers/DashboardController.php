@@ -732,30 +732,36 @@ class DashboardController extends Controller
     {
         try {
             $currentYear = $year ?? date('Y');
-            $monthlyData = [];
             
-            for ($month = 1; $month <= 12; $month++) {
-                $startDate = Carbon::create($currentYear, $month, 1)->startOfMonth();
-                $endDate = Carbon::create($currentYear, $month, 1)->endOfMonth();
+            return Cache::remember('monthly_rainfall_batch_' . $currentYear, 3600, function () use ($currentYear) {
+                $monthlyData = [];
                 
-                $rainfallData = RainfallData::whereBetween('tanggal', [$startDate, $endDate])
+                // Fetch all data for the year in ONE query
+                $results = RainfallData::whereYear('tanggal', $currentYear)
                     ->select(
+                        DB::raw('MONTH(tanggal) as month_num'),
                         DB::raw('AVG(curah_hujan) as avg_rainfall'),
                         DB::raw('SUM(curah_hujan) as total_rainfall'),
                         DB::raw('COUNT(CASE WHEN curah_hujan > 0 THEN 1 END) as rainy_days')
                     )
-                    ->first();
+                    ->groupBy('month_num')
+                    ->get()
+                    ->keyBy('month_num');
+
+                for ($month = 1; $month <= 12; $month++) {
+                    $data = $results->get($month);
+                    
+                    $monthlyData[] = [
+                        'month' => Carbon::create()->month($month)->format('M'),
+                        'rainfall' => round($data->avg_rainfall ?? 0, 1),
+                        'total_rainfall' => round($data->total_rainfall ?? 0, 1),
+                        'days' => $data->rainy_days ?? 0,
+                        'trend' => $this->getTrend($month),
+                    ];
+                }
                 
-                $monthlyData[] = [
-                    'month' => Carbon::create()->month($month)->format('M'),
-                    'rainfall' => round($rainfallData->avg_rainfall ?? 0, 1),
-                    'total_rainfall' => round($rainfallData->total_rainfall ?? 0, 1),
-                    'days' => $rainfallData->rainy_days ?? 0,
-                    'trend' => $this->getTrend($month),
-                ];
-            }
-            
-            return $monthlyData;
+                return $monthlyData;
+            });
             
         } catch (\Exception $e) {
             Log::error('Monthly rainfall error: ' . $e->getMessage());
@@ -813,9 +819,47 @@ class DashboardController extends Controller
 
     private function getHighRiskAreas()
     {
-        try {
-            $kecamatansExists = DB::select("SHOW TABLES LIKE 'kecamatans'");
-            if (empty($kecamatansExists)) {
+        return Cache::remember('high_risk_areas', 600, function () {
+            try {
+                $kecamatansExists = DB::select("SHOW TABLES LIKE 'kecamatans'");
+                if (empty($kecamatansExists)) {
+                    return [
+                        ['name' => 'Rajabasa', 'risk' => 85, 'rainfall' => 140, 'alert' => 'high'],
+                        ['name' => 'Teluk Betung', 'risk' => 78, 'rainfall' => 130, 'alert' => 'medium'],
+                        ['name' => 'Sukarame', 'risk' => 72, 'rainfall' => 120, 'alert' => 'medium'],
+                        ['name' => 'Panjang', 'risk' => 65, 'rainfall' => 110, 'alert' => 'low'],
+                        ['name' => 'Kedamaian', 'risk' => 60, 'rainfall' => 105, 'alert' => 'low'],
+                    ];
+                }
+                
+                $areas = DB::table('rainfall_data as rd')
+                    ->join('kecamatans as k', 'rd.kecamatan_id', '=', 'k.id')
+                    ->select(
+                        'k.name',
+                        DB::raw('AVG(rd.curah_hujan) as avg_rainfall'),
+                        DB::raw('MAX(rd.curah_hujan) as max_rainfall'),
+                        DB::raw('COUNT(CASE WHEN rd.curah_hujan > 50 THEN 1 END) as flood_days')
+                    )
+                    ->whereDate('rd.created_at', '>=', Carbon::now()->subDays(7))
+                    ->groupBy('k.id', 'k.name')
+                    ->orderByDesc('avg_rainfall')
+                    ->take(5)
+                    ->get();
+                
+                return $areas->map(function ($area) {
+                    $risk = $this->calculateRisk($area->avg_rainfall, $area->flood_days);
+                    
+                    return [
+                        'name' => $area->name,
+                        'risk' => $risk,
+                        'rainfall' => round($area->avg_rainfall, 1),
+                        'max_rainfall' => round($area->max_rainfall, 1),
+                        'alert' => $this->getAlertLevel($risk),
+                    ];
+                })->toArray();
+                
+            } catch (\Exception $e) {
+                Log::error('High risk areas error: ' . $e->getMessage());
                 return [
                     ['name' => 'Rajabasa', 'risk' => 85, 'rainfall' => 140, 'alert' => 'high'],
                     ['name' => 'Teluk Betung', 'risk' => 78, 'rainfall' => 130, 'alert' => 'medium'],
@@ -824,43 +868,7 @@ class DashboardController extends Controller
                     ['name' => 'Kedamaian', 'risk' => 60, 'rainfall' => 105, 'alert' => 'low'],
                 ];
             }
-            
-            $areas = DB::table('rainfall_data as rd')
-                ->join('kecamatans as k', 'rd.kecamatan_id', '=', 'k.id')
-                ->select(
-                    'k.name',
-                    DB::raw('AVG(rd.rainfall) as avg_rainfall'),
-                    DB::raw('MAX(rd.rainfall) as max_rainfall'),
-                    DB::raw('COUNT(CASE WHEN rd.rainfall > 50 THEN 1 END) as flood_days')
-                )
-                ->whereDate('rd.created_at', '>=', Carbon::now()->subDays(7))
-                ->groupBy('k.id', 'k.name')
-                ->orderByDesc('avg_rainfall')
-                ->take(5)
-                ->get();
-            
-            return $areas->map(function ($area) {
-                $risk = $this->calculateRisk($area->avg_rainfall, $area->flood_days);
-                
-                return [
-                    'name' => $area->name,
-                    'risk' => $risk,
-                    'rainfall' => round($area->avg_rainfall, 1),
-                    'max_rainfall' => round($area->max_rainfall, 1),
-                    'alert' => $this->getAlertLevel($risk),
-                ];
-            })->toArray();
-            
-        } catch (\Exception $e) {
-            Log::error('High risk areas error: ' . $e->getMessage());
-            return [
-                ['name' => 'Rajabasa', 'risk' => 85, 'rainfall' => 140, 'alert' => 'high'],
-                ['name' => 'Teluk Betung', 'risk' => 78, 'rainfall' => 130, 'alert' => 'medium'],
-                ['name' => 'Sukarame', 'risk' => 72, 'rainfall' => 120, 'alert' => 'medium'],
-                ['name' => 'Panjang', 'risk' => 65, 'rainfall' => 110, 'alert' => 'low'],
-                ['name' => 'Kedamaian', 'risk' => 60, 'rainfall' => 105, 'alert' => 'low'],
-            ];
-        }
+        });
     }
     
     private function calculateRisk($rainfall, $floodDays)
@@ -883,28 +891,31 @@ class DashboardController extends Controller
             $data = [];
             $now = Carbon::now();
             
-            // Jika ada lokasi pengguna, sesuaikan data dengan lokasi
+            // Fetch all data for the last 24 hours in ONE query
+            $results = RainfallData::where('created_at', '>=', $now->copy()->subHours(23)->startOfHour())
+                ->select(
+                    DB::raw('HOUR(created_at) as hour_num'),
+                    DB::raw('AVG(suhu) as avg_temp'),
+                    DB::raw('AVG(kelembaban) as avg_humidity'),
+                    DB::raw('SUM(curah_hujan) as total_rainfall'),
+                    DB::raw('COUNT(*) as data_count')
+                )
+                ->groupBy('hour_num')
+                ->get()
+                ->keyBy('hour_num');
+
             $locationFactor = $userLocation ? $this->getLocationFactor($userLocation) : 1;
             
             for ($i = 23; $i >= 0; $i--) {
-                $hourStart = $now->copy()->subHours($i)->startOfHour();
-                $hourEnd = $hourStart->copy()->endOfHour();
+                $hourObj = $now->copy()->subHours($i);
+                $hourNum = (int) $hourObj->format('H');
+                $hourData = $results->get($hourNum);
                 
-                $hourData = RainfallData::whereBetween('created_at', [$hourStart, $hourEnd])
-                    ->select(
-                        DB::raw('AVG(suhu) as avg_temp'),
-                        DB::raw('AVG(kelembaban) as avg_humidity'),
-                        DB::raw('SUM(curah_hujan) as total_rainfall'),
-                        DB::raw('COUNT(*) as data_count')
-                    )
-                    ->first();
-                
-                // Adjust data berdasarkan lokasi pengguna
                 $baseRainfall = $hourData->total_rainfall ?? 0;
                 $adjustedRainfall = $baseRainfall * $locationFactor;
                 
                 $data[] = [
-                    'hour' => $hourStart->format('H:00'),
+                    'hour' => sprintf('%02d:00', $hourNum),
                     'rainfall' => round($adjustedRainfall, 1),
                     'temperature' => round(($hourData->avg_temp ?? 28) + $this->getTemperatureAdjustment($userLocation), 1),
                     'humidity' => round(($hourData->avg_humidity ?? 75) + $this->getHumidityAdjustment($userLocation), 1),
@@ -1015,34 +1026,39 @@ class DashboardController extends Controller
     
     private function getKecamatanData()
     {
-        try {
-            $tableExists = DB::select("SHOW TABLES LIKE 'kecamatans'");
-            
-            if (empty($tableExists)) {
+        return Cache::remember('kecamatan_data_batch', 300, function () {
+            try {
+                $tableExists = DB::select("SHOW TABLES LIKE 'kecamatans'");
+                
+                if (empty($tableExists)) {
+                    return collect([]);
+                }
+                
+                // Optimized: Subquery to get latest rainfall for each kecamatan in ONE go
+                $latestRainfallSubquery = DB::table('rainfall_data as rd1')
+                    ->select('rd1.kecamatan_id', 'rd1.curah_hujan', 'rd1.created_at')
+                    ->whereRaw('rd1.id = (SELECT id FROM rainfall_data rd2 WHERE rd2.kecamatan_id = rd1.kecamatan_id ORDER BY created_at DESC LIMIT 1)');
+
+                return Kecamatan::leftJoinSub($latestRainfallSubquery, 'latest_rd', function ($join) {
+                        $join->on('kecamatans.id', '=', 'latest_rd.kecamatan_id');
+                    })
+                    ->get()
+                    ->map(function ($kecamatan) {
+                        return [
+                            'id' => $kecamatan->id,
+                            'name' => $kecamatan->name,
+                            'latest_rainfall' => $kecamatan->curah_hujan ?? 0,
+                            'latest_update' => $kecamatan->created_at ?? null,
+                            'latitude' => $kecamatan->latitude ?? -5.397222,
+                            'longitude' => $kecamatan->longitude ?? 105.258056,
+                            'coordinates' => ($kecamatan->latitude ?? -5.397222) . ', ' . ($kecamatan->longitude ?? 105.258056)
+                        ];
+                    });
+            } catch (\Exception $e) {
+                Log::error('Kecamatan data error: ' . $e->getMessage());
                 return collect([]);
             }
-            
-            return Kecamatan::all()
-                ->map(function ($kecamatan) {
-                    $latestData = DB::table('rainfall_data')
-                        ->where('kecamatan_id', $kecamatan->id)
-                        ->latest('created_at')
-                        ->first();
-                    
-                    return [
-                        'id' => $kecamatan->id,
-                        'name' => $kecamatan->name,
-                        'latest_rainfall' => $latestData->rainfall ?? 0,
-                        'latest_update' => $latestData->created_at ?? null,
-                        'latitude' => $kecamatan->latitude ?? -5.397222,
-                        'longitude' => $kecamatan->longitude ?? 105.258056,
-                        'coordinates' => ($kecamatan->latitude ?? -5.397222) . ', ' . ($kecamatan->longitude ?? 105.258056)
-                    ];
-                });
-        } catch (\Exception $e) {
-            Log::error('Kecamatan data error: ' . $e->getMessage());
-            return collect([]);
-        }
+        });
     }
     
     private function getNearestKecamatanName($lat, $lng)

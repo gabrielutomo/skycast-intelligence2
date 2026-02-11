@@ -16,8 +16,13 @@ echo "Running Database Migrations..."
 php artisan migrate --force
 
 # Fix permissions
-echo "Fixing permissions..."
+echo "Optimizing Laravel performance..."
 php artisan optimize:clear || true
+php artisan config:cache
+php artisan route:cache
+php artisan view:cache
+
+echo "Fixing permissions..."
 chown -R www-data:www-data /var/www/html/storage /var/www/html/bootstrap/cache
 
 # Start Apache
