@@ -257,7 +257,7 @@
                         <div class="mb-6 lg:mb-0 lg:mr-8">
                             <div class="flex items-center space-x-2 mb-4">
                                 <span class="material-icons-round text-blue-600">location_on</span>
-                                <h2 class="text-2xl font-medium">Bandar Lampung</h2>
+                                <h2 class="text-2xl font-medium">{{ $predictionResult['district'] ?? 'Bandar Lampung' }}</h2>
                             </div>
                             <p class="text-gray-600 mb-2">{{ date('l, d F Y', strtotime($predictionResult['prediction_date'] ?? 'now')) }}</p>
                             <p class="text-gray-500 text-sm">Terakhir diperbarui: Baru saja</p>
@@ -752,27 +752,9 @@
                                     class="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition"
                                     required>
                                 <option value="">Pilih Kecamatan</option>
-                                <!-- Kecamatan di Bandar Lampung -->
-                                <option value="Tanjung Karang Pusat">Tanjung Karang Pusat</option>
-                                <option value="Tanjung Karang Barat">Tanjung Karang Barat</option>
-                                <option value="Tanjung Karang Timur">Tanjung Karang Timur</option>
-                                <option value="Teluk Betung Utara">Teluk Betung Utara</option>
-                                <option value="Teluk Betung Selatan">Teluk Betung Selatan</option>
-                                <option value="Teluk Betung Barat">Teluk Betung Barat</option>
-                                <option value="Teluk Betung Timur">Teluk Betung Timur</option>
-                                <option value="Panjang">Panjang</option>
-                                <option value="Kedaton">Kedaton</option>
-                                <option value="Sukarame">Sukarame</option>
-                                <option value="Sukabumi">Sukabumi</option>
-                                <option value="Kemiling">Kemiling</option>
-                                <option value="Rajabasa">Rajabasa</option>
-                                <option value="Tanjung Senang">Tanjung Senang</option>
-                                <option value="Labuhan Ratu">Labuhan Ratu</option>
-                                <option value="Langkapura">Langkapura</option>
-                                <option value="Bumi Waras">Bumi Waras</option>
-                                <option value="Way Halim">Way Halim</option>
-                                <option value="Enggal">Enggal</option>
-                                <option value="Kedamaian">Kedamaian</option>
+                                @foreach(['Tanjung Karang Pusat', 'Tanjung Karang Barat', 'Tanjung Karang Timur', 'Teluk Betung Utara', 'Teluk Betung Selatan', 'Teluk Betung Barat', 'Teluk Betung Timur', 'Panjang', 'Kedaton', 'Sukarame', 'Sukabumi', 'Kemiling', 'Rajabasa', 'Tanjung Senang', 'Labuhan Ratu', 'Langkapura', 'Bumi Waras', 'Way Halim', 'Enggal', 'Kedamaian'] as $district)
+                                    <option value="{{ $district }}" {{ (isset($predictionResult['district']) && $predictionResult['district'] == $district) ? 'selected' : '' }}>{{ $district }}</option>
+                                @endforeach
                             </select>
                         </div>
                         
