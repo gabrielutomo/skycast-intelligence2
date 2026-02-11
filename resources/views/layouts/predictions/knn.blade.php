@@ -5,6 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>SkyCast Intelligence</title>
     
+    <!-- Performance Preloads -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="preload" href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@300;400;500;700&display=swap" as="style">
+    <link rel="preload" href="https://fonts.googleapis.com/icon?family=Material+Icons+Round" as="style">
+
     <!-- Google Fonts -->
     <link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@300;400;500;700&display=swap" rel="stylesheet">
     
@@ -585,7 +591,7 @@
                             <span class="material-icons-round text-green-600 mr-2">eco</span>
                             Kualitas Udara
                         </h3>
-                        <div class="flex items-center justify-between mb-4">
+                        <div class="flex flex-wrap items-center justify-between mb-4 gap-4">
                             <div>
                                 @php
                                     // Hitung kualitas udara berdasarkan kondisi
@@ -650,7 +656,7 @@
                             Matahari & Bulan
                         </h3>
                         <div class="space-y-4">
-                            <div class="flex items-center justify-between">
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                 <div class="flex items-center">
                                     <span class="material-icons-round text-yellow-500 mr-3">sunrise</span>
                                     <div>
@@ -1157,7 +1163,7 @@
                             if (resetBtn) resetBtn.disabled = false;
                         }, 8000);
                         
-                    }, 500);
+                    }, 200);
                 });
             }
         });
