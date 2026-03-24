@@ -1,0 +1,79 @@
+/* Map-specific styles */
+.risk-high { color: #ea4335; }
+.risk-medium { color: #fbbc05; }
+.risk-low { color: #34a853; }
+
+.leaflet-container {
+    font-family: 'Segoe UI', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.leaflet-popup-content {
+    font-size: 14px;
+}
+
+.leaflet-control-fullscreen a {
+    background: white;
+    border-radius: 5px;
+    padding: 5px;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+}
+
+/* Custom map controls */
+.custom-map-control {
+    background: white;
+    padding: 10px;
+    border-radius: 10px;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+    margin: 10px;
+}
+
+/* Heatmap legend */
+.heatmap-legend {
+    background: white;
+    padding: 10px;
+    border-radius: 5px;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+}
+
+/* District boundaries */
+.district-boundary {
+    stroke-dasharray: 5,5;
+    animation: dash 20s linear infinite;
+}
+
+@keyframes dash {
+    to {
+        stroke-dashoffset: 1000;
+    }
+}
+
+/* Wave animation */
+@keyframes ripple {
+    0% {
+        width: 0;
+        height: 0;
+        opacity: 1;
+    }
+    100% {
+        width: 100px;
+        height: 100px;
+        opacity: 0;
+    }
+}
+
+/* Responsive adjustments */
+@media (max-width: 768px) {
+    .map-controls, .district-info {
+        position: relative !important;
+        top: auto !important;
+        bottom: auto !important;
+        left: auto !important;
+        right: auto !important;
+        margin: 10px;
+        width: calc(100% - 20px);
+    }
+    
+    .map-container {
+        height: 400px;
+    }
+}
