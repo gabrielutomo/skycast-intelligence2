@@ -12,6 +12,7 @@
         unzip \
         libpq-dev \
         libgd-dev \
+        ca-certificates \
         && docker-php-ext-configure gd \
         && docker-php-ext-install -j$(nproc) gd pdo pdo_mysql \
         && apt-get clean \
