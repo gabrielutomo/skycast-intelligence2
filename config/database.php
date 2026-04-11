@@ -58,10 +58,17 @@ return [
             'prefix_indexes' => true,
             'strict' => true,
             'engine' => null,
-            'options' => extension_loaded('pdo_mysql') ? array_filter([
-                (PHP_VERSION_ID >= 80500 ? \Pdo\Mysql::ATTR_SSL_CA : \PDO::MYSQL_ATTR_SSL_CA) => env('MYSQL_ATTR_SSL_CA', '/etc/ssl/certs/ca-certificates.crt'),
-                \PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT => false,
-            ]) : [],
+            'options' => extension_loaded('pdo_mysql') ? (function () {
+                $sslCa = env('MYSQL_ATTR_SSL_CA');
+                // Handle 'true' string value or missing value: use system CA bundle
+                if ($sslCa === 'true' || $sslCa === true || empty($sslCa)) {
+                    $sslCa = '/etc/ssl/certs/ca-certificates.crt';
+                }
+                return [
+                    (PHP_VERSION_ID >= 80500 ? \Pdo\Mysql::ATTR_SSL_CA : \PDO::MYSQL_ATTR_SSL_CA) => $sslCa,
+                    \PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT => false,
+                ];
+            })() : [],
         ],
 
         'mariadb' => [
