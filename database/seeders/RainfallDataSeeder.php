@@ -11,12 +11,14 @@ class RainfallDataSeeder extends Seeder
 {
     public function run(): void
     {
+        DB::table('rainfall_data')->truncate();
+
         // 20 Kecamatan di Bandar Lampung (GPS Akurat & Konsisten)
         $kecamatans = [
             ['name' => 'Kemiling',             'lat' => -5.3872, 'lng' => 105.2139],
             ['name' => 'Langkapura',           'lat' => -5.3700, 'lng' => 105.2411],
             ['name' => 'Rajabasa',             'lat' => -5.3628, 'lng' => 105.2297],
-            ['name' => 'Sukarame',             'lat' => -5.3350, 'lng' => 105.2610],
+            ['name' => 'Sukarame',             'lat' => -5.3876, 'lng' => 105.2921],
             ['name' => 'Labuhan Ratu',         'lat' => -5.3500, 'lng' => 105.2806],
             ['name' => 'Tanjung Senang',       'lat' => -5.3750, 'lng' => 105.3050],
             ['name' => 'Way Halim',            'lat' => -5.3847, 'lng' => 105.2920],
@@ -35,11 +37,11 @@ class RainfallDataSeeder extends Seeder
             ['name' => 'Panjang',              'lat' => -5.4779, 'lng' => 105.2880],
         ];
 
-        $startDate = Carbon::now()->subMonths(12); // Data 1 tahun terakhir
+        $startDate = Carbon::create(date('Y') - 1, 1, 1); // 1 Jan Tahun kemaren (misal 1 Jan 2025)
         $totalRecords = 0;
         
         foreach ($kecamatans as $kecamatan) {
-            for ($day = 0; $day < 365; $day += 7) { // Data per minggu (52 minggu)
+            for ($day = 0; $day < 730; $day += 7) { // Data per minggu untuk 2 tahun (104 minggu)
                 $tanggal = $startDate->copy()->addDays($day);
                 
                 // Simulasi data curah hujan musiman (musim hujan vs kemarau)

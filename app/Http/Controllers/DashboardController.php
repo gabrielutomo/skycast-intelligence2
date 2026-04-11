@@ -745,8 +745,8 @@ class DashboardController extends Controller
                     ->select(
                         DB::raw('MONTH(tanggal) as month_num'),
                         DB::raw('AVG(curah_hujan) as avg_rainfall'),
-                        DB::raw('SUM(curah_hujan) as total_rainfall'),
-                        DB::raw('COUNT(CASE WHEN curah_hujan > 0 THEN 1 END) as rainy_days')
+                        DB::raw('SUM(curah_hujan) / COUNT(DISTINCT kecamatan) as total_rainfall'),
+                        DB::raw('COUNT(CASE WHEN curah_hujan > 0 THEN 1 END) / COUNT(DISTINCT kecamatan) as rainy_days')
                     )
                     ->groupBy('month_num')
                     ->get()
@@ -1098,6 +1098,7 @@ class DashboardController extends Controller
                     'Way Halim'            => [-5.3847, 105.2920], // timur
                     'Kedamaian'            => [-5.4050, 105.3100], // timur-tengah
                     'Sukabumi'             => [-5.4000, 105.3050], // timur-selatan
+                    'Sukarame'             => [-5.3876, 105.2921], // timur-utara
                     // ─── PUSAT ────────────────────────────────────────────────
                     'Kedaton'              => [-5.3994, 105.2444], // barat-tengah
                     'Tanjung Karang Pusat' => [-5.4167, 105.2583], // pusat kota

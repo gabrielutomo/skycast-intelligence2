@@ -12,11 +12,9 @@ class DatabaseSeeder extends Seeder
         $this->command->info('🌱 Checking database tables for seeding...');
         
         // ========== 1. SEEDER KECAMATAN (UTAMA UNTUK LOKASI) ==========
-        if (DB::table('kecamatans')->count() == 0 && $this->seederExists('KecamatanSeeder')) {
+        if ($this->seederExists('KecamatanSeeder')) {
             $this->call(KecamatanSeeder::class);
             $this->command->info('✅ KecamatanSeeder seeded!');
-        } else {
-            $this->command->info('⏭️ Table kecamatans already has data.');
         }
 
         // ========== 2. SEEDER STASIUN CUACA ==========
@@ -28,18 +26,14 @@ class DatabaseSeeder extends Seeder
         }
 
         // ========== 3. SEEDER CURAH HUJAN (DATA UTAMA) ==========
-        if (DB::table('rainfall_data')->count() == 0) {
-            if ($this->seederExists('RainfallDataSeeder')) {
-                $this->call(RainfallDataSeeder::class);
-                $this->command->info('✅ RainfallDataSeeder seeded!');
-            }
-            
-            if ($this->seederExists('FloodPredictionDataSeeder')) {
-                $this->call(FloodPredictionDataSeeder::class);
-                $this->command->info('✅ FloodPredictionDataSeeder seeded!');
-            }
-        } else {
-            $this->command->info('⏭️ Table rainfall_data already has data.');
+        if ($this->seederExists('RainfallDataSeeder')) {
+            $this->call(RainfallDataSeeder::class);
+            $this->command->info('✅ RainfallDataSeeder seeded!');
+        }
+        
+        if (DB::table('rainfall_data')->count() == 0 && $this->seederExists('FloodPredictionDataSeeder')) {
+            $this->call(FloodPredictionDataSeeder::class);
+            $this->command->info('✅ FloodPredictionDataSeeder seeded!');
         }
         
         // ========== 4. SEEDER BULANAN (OPSIONAL) ==========

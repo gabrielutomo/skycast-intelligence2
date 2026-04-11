@@ -9,6 +9,10 @@ class KecamatanSeeder extends Seeder
 {
     public function run(): void
     {
+        DB::statement('SET FOREIGN_KEY_CHECKS=0;');
+        DB::table('kecamatans')->truncate();
+        DB::statement('SET FOREIGN_KEY_CHECKS=1;');
+
         $kecamatans = [
             // Data REAL dari Excel BMKG sheet "Administrative"
             [
@@ -141,8 +145,8 @@ class KecamatanSeeder extends Seeder
                 'kode_wilayah' => '18.71.02',
                 'name' => 'Sukarame',
                 'name_en' => 'Sukarame',
-                'latitude' => -5.40631,
-                'longitude' => 105.25345,
+                'latitude' => -5.3876,
+                'longitude' => 105.2921,
                 'area_km2' => 10.92,
                 'pop_2010' => 70761,
                 'pop_2020' => 67725,
