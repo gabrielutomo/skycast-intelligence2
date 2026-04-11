@@ -19,6 +19,10 @@ php artisan optimize:clear || true
 echo "Running Database Migrations..."
 php artisan migrate --force || echo "WARNING: Migration failed - check DB connection and env vars in Railway dashboard"
 
+# Run Database Seeders (non-fatal - seeder is idempotent, skips if data exists)
+echo "Running Database Seeders..."
+php artisan db:seed --force || echo "WARNING: Seeder failed or already ran"
+
 # Cache config for performance
 echo "Caching Laravel configuration..."
 php artisan config:cache || true
