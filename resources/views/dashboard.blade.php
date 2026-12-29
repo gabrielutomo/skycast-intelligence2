@@ -6,9 +6,9 @@
     <title>SkyCast Intelligence Dashboard</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <!-- Tambahkan library untuk PDF generation -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <!-- Tambahkan library untuk PDF generation (defer agar tidak memblokir render halaman) -->
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <style>
         :root {
             --primary: #1a73e8;
@@ -1212,10 +1212,8 @@
                     showNotification('Lokasi terdeteksi: ' + data.area, 'success');
                     updateLocationDisplay(data.area, latitude, longitude);
                     
-                    // Reload halaman dengan koordinat baru agar data cuaca diperbarui
-                    setTimeout(() => {
-                        window.location.href = '{{ route("dashboard") }}?selected_lat=' + latitude + '&selected_lng=' + longitude + '&selected_area=' + encodeURIComponent(data.area);
-                    }, 1000);
+                    // Update metrik cuaca langsung tanpa reload penuh
+                    refreshWeatherData();
                 } else {
                     showNotification('Gagal mengupdate lokasi', 'error');
                 }
@@ -1755,13 +1753,6 @@
             
             // Update data cuaca setiap 5 menit
             setInterval(refreshWeatherData, 300000);
-            
-            // Coba dapatkan lokasi pengguna saat pertama kali load
-            setTimeout(() => {
-                if (!userLocation.is_detected) {
-                    getUserLocation();
-                }
-            }, 500);
             
             // Tambahkan animasi pada card saat scroll
             const observer = new IntersectionObserver((entries) => {

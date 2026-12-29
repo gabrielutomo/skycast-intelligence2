@@ -1177,19 +1177,8 @@
                     const resetBtn = form.querySelector('button[type="button"]');
                     if (resetBtn) resetBtn.disabled = true;
                     
-                    // Add small delay to show loading animation, then submit
-                    setTimeout(() => {
-                        // Submit the form
-                        form.submit();
-                        
-                        // Re-enable button after 8 seconds (safety timeout)
-                        setTimeout(() => {
-                            submitBtn.disabled = false;
-                            submitBtn.innerHTML = originalHTML;
-                            if (resetBtn) resetBtn.disabled = false;
-                        }, 8000);
-                        
-                    }, 200);
+                    // Submit immediately without artificial delay
+                    form.submit();
                 });
             }
         });

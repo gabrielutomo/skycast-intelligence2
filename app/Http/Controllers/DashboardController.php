@@ -669,34 +669,42 @@ class DashboardController extends Controller
         ];
 
         try {
-            $stats['total_predictions'] = Prediction::count();
-            $stats['user_count'] = User::count();
-            $stats['total_rainfall_data'] = RainfallData::count();
-            $stats['accuracy_rate'] = $this->calculateAccuracyRate();
-            // Some deployments don't have a `status` column on stations table
-            try {
-                $stats['stations_online'] = Station::count();
-            } catch (\Exception $e) {
-                $stats['stations_online'] = DB::table('stations')->count();
-            }
-            
-            $latestRainfall = RainfallData::latest('created_at')->first();
+            $today = Carbon::today()->toDateString();
+
+            $predictionAgg = DB::table('predictions')
+                ->selectRaw('COUNT(*) as total_predictions')
+                ->selectRaw('COUNT(actual_rainfall) as total_verified')
+                ->selectRaw('COUNT(CASE WHEN actual_rainfall IS NOT NULL AND ABS(predicted_rainfall - actual_rainfall) <= 5 THEN 1 END) as accurate_count')
+                ->first();
+
+            $stats['total_predictions'] = (int) ($predictionAgg->total_predictions ?? 0);
+            $verified = (int) ($predictionAgg->total_verified ?? 0);
+            $stats['accuracy_rate'] = $verified > 0
+                ? round(((int) $predictionAgg->accurate_count / $verified) * 100, 1)
+                : 85.5;
+
+            $userAgg = DB::table('users')
+                ->selectRaw('COUNT(*) as user_count')
+                ->selectRaw('COUNT(CASE WHEN last_latitude IS NOT NULL AND last_longitude IS NOT NULL THEN 1 END) as user_location_data')
+                ->first();
+            $stats['user_count'] = (int) ($userAgg->user_count ?? 0);
+            $stats['user_location_data'] = (int) ($userAgg->user_location_data ?? 0);
+
+            $rainfallAgg = DB::table('rainfall_data')
+                ->selectRaw('COUNT(*) as total_rainfall_data')
+                ->selectRaw('AVG(CASE WHEN DATE(created_at) = ? THEN suhu END) as avg_temp_today', [$today])
+                ->selectRaw('COUNT(CASE WHEN DATE(created_at) = ? AND curah_hujan > 50 THEN 1 END) as flood_warnings', [$today])
+                ->first();
+            $stats['total_rainfall_data'] = (int) ($rainfallAgg->total_rainfall_data ?? 0);
+            $stats['avg_temperature'] = round($rainfallAgg->avg_temp_today ?? 28, 1);
+            $stats['flood_warnings'] = (int) ($rainfallAgg->flood_warnings ?? 0);
+
+            $stats['stations_online'] = DB::table('stations')->count();
+
+            $latestRainfall = RainfallData::latest('created_at')->select('curah_hujan')->first();
             $stats['latest_rainfall'] = $latestRainfall ? ($latestRainfall->curah_hujan ?? 0) : 0;
 
-            $avgTemp = RainfallData::whereDate('created_at', Carbon::today())
-                ->avg('suhu');
-            $stats['avg_temperature'] = round($avgTemp ?? 28, 1);
-
-            $stats['flood_warnings'] = RainfallData::whereDate('created_at', Carbon::today())
-                ->where('curah_hujan', '>', 50)
-                ->count();
-            
-            // Hitung user dengan data lokasi
-            $stats['user_location_data'] = User::whereNotNull('last_latitude')
-                ->whereNotNull('last_longitude')
-                ->count();
-            
-            if (Schema::hasTable('alerts')) {
+            if ($this->hasTableCached('alerts')) {
                 $stats['active_alerts'] = DB::table('alerts')
                     ->where('status', 'active')
                     ->count();
@@ -708,47 +716,35 @@ class DashboardController extends Controller
 
         return $stats;
     }
-    
-    private function calculateAccuracyRate()
+
+    private function hasTableCached(string $table): bool
     {
-        try {
-            $accuratePredictions = DB::table('predictions')
-                ->whereNotNull('actual_rainfall')
-                ->whereRaw('ABS(predicted_rainfall - actual_rainfall) <= 5')
-                ->count();
-                
-            $totalVerified = DB::table('predictions')
-                ->whereNotNull('actual_rainfall')
-                ->count();
-                
-            return $totalVerified > 0 ? round(($accuratePredictions / $totalVerified) * 100, 1) : 85.5;
-        } catch (\Exception $e) {
-            Log::error('Calculate accuracy error: ' . $e->getMessage());
-            return 85.5;
-        }
+        return Cache::remember("schema_has_{$table}", 3600, fn () => Schema::hasTable($table));
     }
 
     private function resolveReportYear(int $preferredYear): int
     {
-        try {
-            if (RainfallData::whereYear('tanggal', $preferredYear)->exists()) {
-                return $preferredYear;
-            }
-            $latestDate = RainfallData::max('tanggal');
-            if ($latestDate) {
-                return (int) Carbon::parse($latestDate)->year;
-            }
-            if (Schema::hasTable('weather_data')) {
-                $latestWeatherDate = DB::table('weather_data')->max('date');
-                if ($latestWeatherDate) {
-                    return (int) Carbon::parse($latestWeatherDate)->year;
+        return Cache::remember("resolved_report_year_{$preferredYear}", 3600, function () use ($preferredYear) {
+            try {
+                if (RainfallData::whereYear('tanggal', $preferredYear)->exists()) {
+                    return $preferredYear;
                 }
+                $latestDate = RainfallData::max('tanggal');
+                if ($latestDate) {
+                    return (int) Carbon::parse($latestDate)->year;
+                }
+                if ($this->hasTableCached('weather_data')) {
+                    $latestWeatherDate = DB::table('weather_data')->max('date');
+                    if ($latestWeatherDate) {
+                        return (int) Carbon::parse($latestWeatherDate)->year;
+                    }
+                }
+            } catch (\Exception $e) {
+                Log::warning('Resolve report year failed: ' . $e->getMessage());
             }
-        } catch (\Exception $e) {
-            Log::warning('Resolve report year failed: ' . $e->getMessage());
-        }
 
-        return $preferredYear;
+            return $preferredYear;
+        });
     }
 
     private function monthSqlExpression(string $column): string
@@ -853,7 +849,7 @@ class DashboardController extends Controller
     {
         return Cache::remember('high_risk_areas', 600, function () {
             try {
-                if (!Schema::hasTable('kecamatans')) {
+                if (!$this->hasTableCached('kecamatans')) {
                     return [
                         ['name' => 'Rajabasa', 'risk' => 85, 'rainfall' => 140, 'alert' => 'high'],
                         ['name' => 'Teluk Betung', 'risk' => 78, 'rainfall' => 130, 'alert' => 'medium'],
@@ -1060,7 +1056,7 @@ class DashboardController extends Controller
     {
         return Cache::remember('recent_predictions', 300, function() {
             try {
-                return Prediction::with('user')
+                return Prediction::with('user:id,name')
                     ->latest()
                     ->take(5)
                     ->get()
@@ -1116,7 +1112,7 @@ class DashboardController extends Controller
     {
         return Cache::remember('kecamatan_data_batch', 300, function () {
             try {
-                if (!Schema::hasTable('kecamatans')) {
+                if (!$this->hasTableCached('kecamatans')) {
                     return collect([]);
                 }
                 
@@ -1155,7 +1151,7 @@ class DashboardController extends Controller
     private function getNearestKecamatanName($lat, $lng)
     {
         try {
-            if (!Schema::hasTable('kecamatans')) {
+            if (!$this->hasTableCached('kecamatans')) {
                 // Data lengkap 20 kecamatan Bandar Lampung dengan koordinat
                 $kecamatans = [
                     'Tanjung Karang Barat' => [-5.42444, 105.24222],
