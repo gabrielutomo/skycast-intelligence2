@@ -24,9 +24,9 @@ class ExportController extends Controller
             $userLng = $request->input('user_lng', session('user_longitude', 105.258056));
             $userArea = $this->getNearestKecamatan($userLat, $userLng);
             
-            // Data aktual tahun lalu
-            $lastYear = date('Y') - 1;
-            $currentYear = date('Y');
+            // Data aktual tahun lalu (fallback ke tahun data terakhir yang tersedia)
+            $lastYear = $this->resolveReportYear(date('Y') - 1);
+            $currentYear = $lastYear + 1;
             
             // Ambil data bulanan dengan format yang benar
             $monthlyData = $this->getMonthlyDataForReport($lastYear, $userArea);
@@ -162,8 +162,8 @@ class ExportController extends Controller
             $userArea = $this->getNearestKecamatan($userLat, $userLng);
             
             // Data untuk Excel
-            $lastYear = date('Y') - 1;
-            $currentYear = date('Y');
+            $lastYear = $this->resolveReportYear(date('Y') - 1);
+            $currentYear = $lastYear + 1;
             $monthlyData = $this->getMonthlyDataForReport($lastYear, $userArea);
             
             // Buat array data untuk Excel
@@ -252,6 +252,15 @@ class ExportController extends Controller
     }
     
     // ============ HELPER METHODS ============
+
+    private function resolveReportYear(int $preferredYear): int
+    {
+        if (RainfallData::whereYear('tanggal', $preferredYear)->exists()) {
+            return $preferredYear;
+        }
+        $latestDate = RainfallData::max('tanggal');
+        return $latestDate ? (int) Carbon::parse($latestDate)->year : $preferredYear;
+    }
     
     private function getMonthlyDataForReport($year, $area = null)
     {

@@ -46,9 +46,12 @@ return new class extends Migration
 
     public function down(): void
     {
-        // MATIKAN cek foreign key supaya bisa hapus tabel meskipun ada relasi
-        DB::statement('SET FOREIGN_KEY_CHECKS = 0');
+        if (DB::getDriverName() === 'mysql') {
+            DB::statement('SET FOREIGN_KEY_CHECKS = 0');
+        }
         Schema::dropIfExists('weather_data');
-        DB::statement('SET FOREIGN_KEY_CHECKS = 1');
+        if (DB::getDriverName() === 'mysql') {
+            DB::statement('SET FOREIGN_KEY_CHECKS = 1');
+        }
     }
 };

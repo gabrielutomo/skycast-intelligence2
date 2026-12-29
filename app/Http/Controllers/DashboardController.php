@@ -11,6 +11,7 @@ use App\Models\Kecamatan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Auth;
 
@@ -45,8 +46,8 @@ class DashboardController extends Controller
         // Gunakan data cuaca berdasarkan lokasi pengguna
         $currentWeather = $this->getCurrentWeatherData($userLocation);
 
-        // Use last year's actual data (so chart matches reports/export)
-        $lastYear = date('Y') - 1;
+        // Use last year's actual data (fallback to latest year in database if unavailable)
+        $lastYear = $this->resolveReportYear(date('Y') - 1);
         $monthlyData = Cache::remember('monthly_rainfall_' . $lastYear, 3600, function () use ($lastYear) {
             return $this->getMonthlyRainfallData($lastYear);
         });
@@ -413,7 +414,7 @@ class DashboardController extends Controller
             
             // Fallback ke data terbaru dari database
             $latestData = DB::table('rainfall_data')
-                ->whereDate('date', '>=', Carbon::now()->subDays(1))
+                ->whereDate('tanggal', '>=', Carbon::now()->subDays(1))
                 ->orderBy('created_at', 'desc')
                 ->first();
             
@@ -695,8 +696,7 @@ class DashboardController extends Controller
                 ->whereNotNull('last_longitude')
                 ->count();
             
-            $alertsExists = DB::select("SHOW TABLES LIKE 'alerts'");
-            if (!empty($alertsExists)) {
+            if (Schema::hasTable('alerts')) {
                 $stats['active_alerts'] = DB::table('alerts')
                     ->where('status', 'active')
                     ->count();
@@ -728,25 +728,83 @@ class DashboardController extends Controller
         }
     }
 
+    private function resolveReportYear(int $preferredYear): int
+    {
+        try {
+            if (RainfallData::whereYear('tanggal', $preferredYear)->exists()) {
+                return $preferredYear;
+            }
+            $latestDate = RainfallData::max('tanggal');
+            if ($latestDate) {
+                return (int) Carbon::parse($latestDate)->year;
+            }
+            if (Schema::hasTable('weather_data')) {
+                $latestWeatherDate = DB::table('weather_data')->max('date');
+                if ($latestWeatherDate) {
+                    return (int) Carbon::parse($latestWeatherDate)->year;
+                }
+            }
+        } catch (\Exception $e) {
+            Log::warning('Resolve report year failed: ' . $e->getMessage());
+        }
+
+        return $preferredYear;
+    }
+
+    private function monthSqlExpression(string $column): string
+    {
+        return match (DB::getDriverName()) {
+            'pgsql' => "EXTRACT(MONTH FROM {$column})::int",
+            'sqlite' => "CAST(strftime('%m', {$column}) AS INTEGER)",
+            default => "MONTH({$column})",
+        };
+    }
+
+    private function hourSqlExpression(string $column): string
+    {
+        return match (DB::getDriverName()) {
+            'pgsql' => "EXTRACT(HOUR FROM {$column})::int",
+            'sqlite' => "CAST(strftime('%H', {$column}) AS INTEGER)",
+            default => "HOUR({$column})",
+        };
+    }
+
     private function getMonthlyRainfallData($year = null)
     {
         try {
-            $currentYear = $year ?? date('Y');
+            $currentYear = $this->resolveReportYear((int) ($year ?? date('Y')));
             
             return Cache::remember('monthly_rainfall_batch_' . $currentYear, 3600, function () use ($currentYear) {
                 $monthlyData = [];
+                $monthExpr = $this->monthSqlExpression('tanggal');
                 
                 // Fetch all data for the year in ONE query
                 $results = RainfallData::whereYear('tanggal', $currentYear)
                     ->select(
-                        DB::raw('MONTH(tanggal) as month_num'),
+                        DB::raw("{$monthExpr} as month_num"),
                         DB::raw('AVG(curah_hujan) as avg_rainfall'),
                         DB::raw('SUM(curah_hujan) as total_rainfall'),
                         DB::raw('COUNT(CASE WHEN curah_hujan > 0 THEN 1 END) as rainy_days')
                     )
-                    ->groupBy('month_num')
+                    ->groupBy(DB::raw($monthExpr))
                     ->get()
                     ->keyBy('month_num');
+
+                // Fallback to weather_data (BMKG 2025) if rainfall_data has no rows for that year
+                if ($results->isEmpty() && Schema::hasTable('weather_data')) {
+                    $weatherMonthExpr = $this->monthSqlExpression('date');
+                    $results = DB::table('weather_data')
+                        ->whereYear('date', $currentYear)
+                        ->select(
+                            DB::raw("{$weatherMonthExpr} as month_num"),
+                            DB::raw('AVG(COALESCE(rr, 0)) as avg_rainfall'),
+                            DB::raw('SUM(COALESCE(rr, 0)) as total_rainfall'),
+                            DB::raw('COUNT(CASE WHEN COALESCE(rr, 0) > 0 THEN 1 END) as rainy_days')
+                        )
+                        ->groupBy(DB::raw($weatherMonthExpr))
+                        ->get()
+                        ->keyBy('month_num');
+                }
 
                 for ($month = 1; $month <= 12; $month++) {
                     $data = $results->get($month);
@@ -795,8 +853,7 @@ class DashboardController extends Controller
     {
         return Cache::remember('high_risk_areas', 600, function () {
             try {
-                $kecamatansExists = DB::select("SHOW TABLES LIKE 'kecamatans'");
-                if (empty($kecamatansExists)) {
+                if (!Schema::hasTable('kecamatans')) {
                     return [
                         ['name' => 'Rajabasa', 'risk' => 85, 'rainfall' => 140, 'alert' => 'high'],
                         ['name' => 'Teluk Betung', 'risk' => 78, 'rainfall' => 130, 'alert' => 'medium'],
@@ -807,18 +864,34 @@ class DashboardController extends Controller
                 }
                 
                 $areas = DB::table('rainfall_data as rd')
-                    ->join('kecamatans as k', 'rd.kecamatan_id', '=', 'k.id')
+                    ->join('kecamatans as k', DB::raw('LOWER(rd.kecamatan)'), '=', DB::raw('LOWER(k.name)'))
                     ->select(
                         'k.name',
                         DB::raw('AVG(rd.curah_hujan) as avg_rainfall'),
                         DB::raw('MAX(rd.curah_hujan) as max_rainfall'),
                         DB::raw('COUNT(CASE WHEN rd.curah_hujan > 50 THEN 1 END) as flood_days')
                     )
-                    ->whereDate('rd.created_at', '>=', Carbon::now()->subDays(7))
+                    ->whereDate('rd.tanggal', '>=', Carbon::now()->subDays(7))
                     ->groupBy('k.id', 'k.name')
                     ->orderByDesc('avg_rainfall')
                     ->take(5)
                     ->get();
+
+                if ($areas->isEmpty()) {
+                    return Kecamatan::orderByDesc('avg_flood_risk')
+                        ->take(5)
+                        ->get()
+                        ->map(function ($k) {
+                            $risk = round($k->avg_flood_risk ?? 60);
+                            return [
+                                'name' => $k->name,
+                                'risk' => $risk,
+                                'rainfall' => round($k->avg_rainfall ?? 0, 1),
+                                'max_rainfall' => round($k->avg_rainfall ?? 0, 1),
+                                'alert' => $this->getAlertLevel($risk),
+                            ];
+                        })->toArray();
+                }
                 
                 return $areas->map(function ($area) {
                     $risk = $this->calculateRisk($area->avg_rainfall, $area->flood_days);
@@ -869,15 +942,16 @@ class DashboardController extends Controller
                 $now = Carbon::now();
                 
                 // Fetch all data for the last 24 hours in ONE query
+                $hourExpr = $this->hourSqlExpression('created_at');
                 $results = RainfallData::where('created_at', '>=', $now->copy()->subHours(23)->startOfHour())
                     ->select(
-                        DB::raw('HOUR(created_at) as hour_num'),
+                        DB::raw("{$hourExpr} as hour_num"),
                         DB::raw('AVG(suhu) as avg_temp'),
                         DB::raw('AVG(kelembaban) as avg_humidity'),
                         DB::raw('SUM(curah_hujan) as total_rainfall'),
                         DB::raw('COUNT(*) as data_count')
                     )
-                    ->groupBy('hour_num')
+                    ->groupBy(DB::raw($hourExpr))
                     ->get()
                     ->keyBy('hour_num');
 
@@ -1042,27 +1116,30 @@ class DashboardController extends Controller
     {
         return Cache::remember('kecamatan_data_batch', 300, function () {
             try {
-                $tableExists = DB::select("SHOW TABLES LIKE 'kecamatans'");
-                
-                if (empty($tableExists)) {
+                if (!Schema::hasTable('kecamatans')) {
                     return collect([]);
                 }
                 
-                // Optimized: Subquery to get latest rainfall for each kecamatan in ONE go
-                $latestRainfallSubquery = DB::table('rainfall_data as rd1')
-                    ->select('rd1.kecamatan_id', 'rd1.curah_hujan', 'rd1.created_at')
-                    ->whereRaw('rd1.id = (SELECT id FROM rainfall_data rd2 WHERE rd2.kecamatan_id = rd1.kecamatan_id ORDER BY created_at DESC LIMIT 1)');
+                // Fetch latest rainfall per kecamatan using portable subquery
+                $latestPerKecamatan = DB::table('rainfall_data')
+                    ->select('kecamatan', DB::raw('MAX(id) as max_id'))
+                    ->groupBy('kecamatan');
 
-                return Kecamatan::leftJoinSub($latestRainfallSubquery, 'latest_rd', function ($join) {
-                        $join->on('kecamatans.id', '=', 'latest_rd.kecamatan_id');
+                $latestRows = DB::table('rainfall_data as rd')
+                    ->joinSub($latestPerKecamatan, 'latest_ids', function ($join) {
+                        $join->on('rd.id', '=', 'latest_ids.max_id');
                     })
                     ->get()
-                    ->map(function ($kecamatan) {
+                    ->keyBy(fn ($row) => strtolower($row->kecamatan));
+
+                return Kecamatan::all()
+                    ->map(function ($kecamatan) use ($latestRows) {
+                        $latest = $latestRows->get(strtolower($kecamatan->name));
                         return [
                             'id' => $kecamatan->id,
                             'name' => $kecamatan->name,
-                            'latest_rainfall' => $kecamatan->curah_hujan ?? 0,
-                            'latest_update' => $kecamatan->created_at ?? null,
+                            'latest_rainfall' => $latest->curah_hujan ?? ($kecamatan->avg_rainfall ?? 0),
+                            'latest_update' => $latest->created_at ?? $kecamatan->updated_at,
                             'latitude' => $kecamatan->latitude ?? -5.397222,
                             'longitude' => $kecamatan->longitude ?? 105.258056,
                             'coordinates' => ($kecamatan->latitude ?? -5.397222) . ', ' . ($kecamatan->longitude ?? 105.258056)
@@ -1078,8 +1155,7 @@ class DashboardController extends Controller
     private function getNearestKecamatanName($lat, $lng)
     {
         try {
-            $tableExists = DB::select("SHOW TABLES LIKE 'kecamatans'");
-            if (empty($tableExists)) {
+            if (!Schema::hasTable('kecamatans')) {
                 // Data lengkap 20 kecamatan Bandar Lampung dengan koordinat
                 $kecamatans = [
                     'Tanjung Karang Barat' => [-5.42444, 105.24222],
@@ -1118,14 +1194,21 @@ class DashboardController extends Controller
                 return $nearest;
             }
             
-            // Jika tabel kecamatans ada, gunakan query database
-            $nearestKecamatan = Kecamatan::select('*')
-                ->selectRaw('(6371 * acos(cos(radians(?)) * cos(radians(latitude)) * cos(radians(longitude) - radians(?)) + sin(radians(?)) * sin(radians(latitude)))) AS distance', 
-                    [$lat, $lng, $lat])
-                ->orderBy('distance')
-                ->first();
+            // Compute nearest kecamatan in PHP (cross-DB safe, avoids Postgres acos domain errors)
+            $nearestKecamatan = 'Bandar Lampung';
+            $minDistance = PHP_FLOAT_MAX;
+            foreach (Kecamatan::select('name', 'latitude', 'longitude')->get() as $kecamatan) {
+                if ($kecamatan->latitude === null || $kecamatan->longitude === null) {
+                    continue;
+                }
+                $distance = $this->calculateDistance($lat, $lng, (float) $kecamatan->latitude, (float) $kecamatan->longitude);
+                if ($distance < $minDistance) {
+                    $minDistance = $distance;
+                    $nearestKecamatan = $kecamatan->name;
+                }
+            }
             
-            return $nearestKecamatan ? $nearestKecamatan->name : 'Bandar Lampung';
+            return $nearestKecamatan;
             
         } catch (\Exception $e) {
             Log::error('Get nearest kecamatan error: ' . $e->getMessage());
@@ -1252,8 +1335,8 @@ class DashboardController extends Controller
             $userArea = $this->getNearestKecamatanName($userLat, $userLng);
             
             // Data untuk PDF
-            $lastYear = date('Y') - 1;
-            $currentYear = date('Y');
+            $lastYear = $this->resolveReportYear(date('Y') - 1);
+            $currentYear = $lastYear + 1;
             $monthlyData = $this->getMonthlyDataForPDF($lastYear);
             
             // Buat data laporan

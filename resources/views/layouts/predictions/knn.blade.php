@@ -344,7 +344,7 @@
                                     @if(isset($predictionResult['feels_like']))
                                     Terasa seperti {{ $predictionResult['feels_like'] }}°
                                     @elseif(isset($predictionResult['temperature']))
-                                    Terasa seperti {{ round($predictionResult['temperature'] + rand(-2, 2), 1) }}°
+                                    Terasa seperti {{ round($predictionResult['temperature'] + (($predictionResult['humidity'] ?? 75) > 80 ? 2 : 0), 1) }}°
                                     @endif
                                 </p>
                             @else
@@ -514,11 +514,11 @@
                                     } elseif ($currentCondition == 'Berawan') {
                                         // BERAWAN: MUNGKIN HUJAN RINGAN DI SORE
                                         if ($hour >= 14 && $hour <= 18) {
-                                            $hourRainfall = rand(0, 10) / 10; // 0-1 mm
+                                            $hourRainfall = 0.5;
                                         }
                                     } else {
-                                        // CERAH: HAMPIR TIDAK HUJAN
-                                        $hourRainfall = rand(0, 3) / 10; // 0-0.3 mm
+                                        // CERAH: TIDAK HUJAN
+                                        $hourRainfall = 0.0;
                                     }
                                     
                                     $hourRainfall = round($hourRainfall, 1);
@@ -752,10 +752,49 @@
                                     class="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition"
                                     required>
                                 <option value="">Pilih Kecamatan</option>
-                                @foreach(['Tanjung Karang Pusat', 'Tanjung Karang Barat', 'Tanjung Karang Timur', 'Teluk Betung Utara', 'Teluk Betung Selatan', 'Teluk Betung Barat', 'Teluk Betung Timur', 'Panjang', 'Kedaton', 'Sukarame', 'Sukabumi', 'Kemiling', 'Rajabasa', 'Tanjung Senang', 'Labuhan Ratu', 'Langkapura', 'Bumi Waras', 'Way Halim', 'Enggal', 'Kedamaian'] as $district)
-                                    <option value="{{ $district }}" {{ (isset($predictionResult['district']) && $predictionResult['district'] == $district) ? 'selected' : '' }}>{{ $district }}</option>
+                                @foreach(($districts ?? ['Tanjung Karang Pusat', 'Tanjung Karang Barat', 'Tanjung Karang Timur', 'Teluk Betung Utara', 'Teluk Betung Selatan', 'Teluk Betung Barat', 'Teluk Betung Timur', 'Panjang', 'Kedaton', 'Sukarame', 'Sukabumi', 'Kemiling', 'Rajabasa', 'Tanjung Senang', 'Labuhan Ratu', 'Langkapura', 'Bumi Waras', 'Way Halim', 'Enggal', 'Kedamaian']) as $district)
+                                    <option value="{{ $district }}" {{ old('district', $predictionResult['district'] ?? '') == $district ? 'selected' : '' }}>{{ $district }}</option>
                                 @endforeach
                             </select>
+                        </div>
+
+                        <!-- Parameter Input KNN (Opsional - otomatis dari baseline historis BMKG 2025 jika dikosongkan) -->
+                        <div class="p-4 bg-blue-50/60 border border-blue-100 rounded-xl space-y-4">
+                            <div class="flex items-center justify-between">
+                                <span class="text-xs font-medium text-blue-800">Parameter Fitur KNN (Opsional)</span>
+                                <span class="text-[11px] text-blue-600">Kosongkan = baseline BMKG 2025</span>
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-xs text-gray-600 mb-1">Suhu (°C)</label>
+                                    <input type="number" step="0.1" min="15" max="45" name="temperature"
+                                           value="{{ old('temperature') }}"
+                                           placeholder="Auto (~28°C)"
+                                           class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500">
+                                </div>
+                                <div>
+                                    <label class="block text-xs text-gray-600 mb-1">Kelembaban (%)</label>
+                                    <input type="number" step="0.1" min="20" max="100" name="humidity"
+                                           value="{{ old('humidity') }}"
+                                           placeholder="Auto (~82%)"
+                                           class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500">
+                                </div>
+                                <div>
+                                    <label class="block text-xs text-gray-600 mb-1">Angin (km/jam)</label>
+                                    <input type="number" step="0.1" min="0" max="100" name="wind_speed"
+                                           value="{{ old('wind_speed') }}"
+                                           placeholder="Auto (~7 km/j)"
+                                           class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500">
+                                </div>
+                                <div>
+                                    <label class="block text-xs text-gray-600 mb-1">Nilai K</label>
+                                    <select name="k_value" class="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500">
+                                        @foreach([3, 5, 7, 9] as $kOpt)
+                                            <option value="{{ $kOpt }}" {{ old('k_value', $predictionResult['k'] ?? 5) == $kOpt ? 'selected' : '' }}>K = {{ $kOpt }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
+                            </div>
                         </div>
                         
                         <!-- Submit Button -->
@@ -988,7 +1027,12 @@
                                     <div class="w-8 h-8 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center text-sm font-medium mr-3">
                                         {{ $index + 1 }}
                                     </div>
-                                    <span class="font-medium">Jarak: {{ number_format($neighbor['distance'] ?? 0, 3) }}</span>
+                                    <div>
+                                        <span class="font-medium block">Jarak: {{ number_format($neighbor['distance'] ?? 0, 4) }}</span>
+                                        @if(!empty($neighbor['date']) || !empty($neighbor['source']))
+                                        <span class="text-xs text-gray-500">{{ $neighbor['date'] ?? '' }} {{ !empty($neighbor['source']) ? '• ' . $neighbor['source'] : '' }}</span>
+                                        @endif
+                                    </div>
                                 </div>
                                 <span class="text-sm font-medium {{ ($neighbor['rainfall'] ?? 0) > 5 ? 'text-blue-600' : 'text-gray-600' }}">
                                     {{ number_format($neighbor['rainfall'] ?? 0, 1) }} mm

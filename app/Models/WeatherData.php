@@ -13,54 +13,45 @@ class WeatherData extends Model
 
     protected $fillable = [
         'station_id',
+        'station_name',
+        'station_wmo_id',
         'date',
-        'temperature',
-        'humidity',
-        'wind_speed',
-        'wind_direction',
-        'precipitation',
-        'pressure',
-        'visibility',
-        'cloud_cover',
-        'tag',
+        'tn',
+        'tx',
+        'tavg',
         'rh_avg',
         'rr',
         'ss',
         'ff_x',
         'ddd_x',
         'ff_avg',
+        'ddd_car',
+        'temperature',
+        'humidity',
+        'precipitation',
     ];
 
     protected $casts = [
         'date' => 'date',
-        'temperature' => 'float',
-        'humidity' => 'integer',
-        'wind_speed' => 'float',
-        'precipitation' => 'float',
-        'pressure' => 'float',
-        'visibility' => 'float',
-        'cloud_cover' => 'integer',
-        'tag' => 'float',
+        'tn' => 'float',
+        'tx' => 'float',
+        'tavg' => 'float',
         'rh_avg' => 'integer',
         'rr' => 'float',
         'ss' => 'float',
         'ff_x' => 'integer',
         'ddd_x' => 'integer',
         'ff_avg' => 'float',
+        'temperature' => 'float',
+        'humidity' => 'integer',
+        'precipitation' => 'float',
     ];
 
-    // COMMENT DULU relationship-nya
-    // public function station()
-    // {
-    //     return $this->belongsTo(Station::class);
-    // }
+    public function station()
+    {
+        return $this->belongsTo(Station::class);
+    }
 
-    // public function predictions()
-    // {
-    //     return $this->belongsToMany(Prediction::class, 'prediction_weather_data');
-    // }
-
-    // Scope untuk query yang sering digunakan
     public function scopeRecent($query, $days = 30)
     {
         return $query->where('date', '>=', now()->subDays($days));

@@ -2,28 +2,38 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
+use App\Models\Kecamatan;
+use App\Models\KnnAlgorithm;
 use App\Models\Prediction;
-use App\Models\WeatherData;
 use Carbon\Carbon;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 
 class PredictionController extends Controller
 {
+    private const DEFAULT_DISTRICTS = [
+        'Tanjung Karang Pusat', 'Tanjung Karang Barat', 'Tanjung Karang Timur',
+        'Teluk Betung Utara', 'Teluk Betung Selatan', 'Teluk Betung Barat',
+        'Teluk Betung Timur', 'Panjang', 'Kedaton', 'Sukarame', 'Sukabumi',
+        'Kemiling', 'Rajabasa', 'Tanjung Senang', 'Labuhan Ratu', 'Langkapura',
+        'Bumi Waras', 'Way Halim', 'Enggal', 'Kedamaian',
+    ];
+
     public function showKnnPage()
     {
-        $districts = [
-            'Tanjung Karang Pusat', 'Tanjung Karang Barat', 'Tanjung Karang Timur',
-            'Teluk Betung Utara', 'Teluk Betung Selatan', 'Teluk Betung Barat', 
-            'Teluk Betung Timur', 'Panjang', 'Kedaton', 'Sukarame', 'Sukabumi',
-            'Kemiling', 'Rajabasa', 'Tanjung Senang', 'Labuhan Ratu', 'Langkapura',
-            'Bumi Waras', 'Way Halim', 'Enggal', 'Kedamaian'
-        ];
-        
+        $districts = self::DEFAULT_DISTRICTS;
+        if (Schema::hasTable('kecamatans')) {
+            $dbDistricts = Kecamatan::orderBy('name')->pluck('name')->toArray();
+            if (!empty($dbDistricts)) {
+                $districts = array_values(array_unique(array_merge($dbDistricts, self::DEFAULT_DISTRICTS)));
+            }
+        }
+
         $predictionResult = session('predictionResult');
-        
+
         return view('layouts.predictions.knn', compact('districts', 'predictionResult'));
     }
 
@@ -32,34 +42,80 @@ class PredictionController extends Controller
         $request->validate([
             'prediction_date' => 'required|date',
             'district' => 'required|string',
+            'temperature' => 'nullable|numeric|min:15|max:45',
+            'humidity' => 'nullable|numeric|min:20|max:100',
+            'wind_speed' => 'nullable|numeric|min:0|max:100',
+            'k_value' => 'nullable|integer|min:1|max:25',
         ]);
-        
+
         try {
-            Log::info('Memproses prediksi KNN', [
-                'district' => $request->district,
-                'date' => $request->prediction_date,
-                'user_id' => Auth::id()
-            ]);
-            
-            // FIXED: Gunakan logika real berdasarkan data input
-            $predictionResult = $this->realisticKnnPrediction($request->district, $request->prediction_date);
-            
-            // Simpan ke database
-            $saved = $this->saveKnnPrediction($predictionResult);
-            
-            Log::info('Prediksi berhasil disimpan', [
-                'prediction_id' => $saved->id ?? 'null',
-                'rainfall' => $predictionResult['rainfall_prediction']
-            ]);
-            
+            $date = Carbon::parse($request->input('prediction_date'));
+            $district = $request->input('district');
+            $kValue = (int) ($request->input('k_value') ?: 5);
+
+            // Derive climatological baseline from BMKG 2025 + district traits if user omits optional fields
+            $baseline = $this->resolveInputBaseline($district, $date->month);
+
+            $temperature = $request->filled('temperature')
+                ? (float) $request->input('temperature')
+                : $baseline['temperature_c'];
+            $humidity = $request->filled('humidity')
+                ? (float) $request->input('humidity')
+                : $baseline['humidity_percent'];
+            $windSpeed = $request->filled('wind_speed')
+                ? (float) $request->input('wind_speed')
+                : $baseline['wind_speed_kmh'];
+
+            $inputFeatures = [
+                'location' => $district,
+                'temperature_c' => $temperature,
+                'humidity_percent' => $humidity,
+                'wind_speed_kmh' => $windSpeed,
+                'month_numeric' => $date->month,
+            ];
+
+            $knn = new KnnAlgorithm($kValue);
+            $knnOutput = $knn->predict($inputFeatures);
+
+            if (!empty($knnOutput['error'])) {
+                throw new \RuntimeException($knnOutput['error']);
+            }
+
+            $rainfall = (float) $knnOutput['predicted_rainfall'];
+            $floodRisk = $knn->predictFloodRisk($rainfall, $inputFeatures);
+            $weatherCondition = $this->determineWeatherCondition($rainfall, $temperature, $humidity);
+
+            $predictionResult = [
+                'prediction_date' => $date->format('Y-m-d'),
+                'district' => $district,
+                'rainfall_prediction' => $rainfall,
+                'temperature' => round($temperature, 1),
+                'humidity' => round($humidity, 1),
+                'wind_speed' => round($windSpeed, 1),
+                'weather_condition' => $weatherCondition,
+                'feels_like' => round($temperature + ($humidity > 80 ? 2.0 : ($humidity > 70 ? 1.0 : 0.0)), 1),
+                'avg_distance' => $knnOutput['avg_distance'],
+                'k' => $knnOutput['k_value'],
+                'k_value' => $knnOutput['k_value'],
+                'confidence' => $knnOutput['confidence_score'],
+                'training_samples' => $knnOutput['training_samples'],
+                'training_data_count' => $knnOutput['training_samples'],
+                'cloud_cover' => $this->estimateCloudCover($rainfall, $humidity),
+                'flood_risk_level' => $floodRisk,
+                'nearest_neighbors' => $knnOutput['nearest_neighbors'],
+                'input_mode' => ($request->filled('temperature') || $request->filled('humidity'))
+                    ? 'Manual + Historis BMKG 2025'
+                    : 'Baseline Klimatologi BMKG 2025',
+            ];
+
+            $this->saveKnnPrediction($predictionResult, $inputFeatures);
+
             return redirect()->route('predictions.knn.index')
-                ->with('success', 'Prediksi berhasil dibuat!')
+                ->with('success', 'Prediksi KNN berhasil dihitung dari ' . $knnOutput['training_samples'] . ' data historis!')
                 ->with('predictionResult', $predictionResult);
-                
         } catch (\Exception $e) {
             Log::error('KNN Process Error: ' . $e->getMessage());
-            Log::error('Stack trace: ' . $e->getTraceAsString());
-            
+
             return redirect()->route('predictions.knn.index')
                 ->with('error', 'Terjadi kesalahan: ' . $e->getMessage())
                 ->withInput();
@@ -67,176 +123,129 @@ class PredictionController extends Controller
     }
 
     /**
-     * PREDIKSI YANG LEBIH REALISTIK - Tidak selalu hujan
+     * Resolve deterministic baseline features from historical BMKG 2025 data for the target month & district.
      */
-    private function realisticKnnPrediction($district, $date)
+    private function resolveInputBaseline(string $district, int $month): array
     {
-        // Tentukan musim berdasarkan bulan (Bandar Lampung)
-        $month = Carbon::parse($date)->month;
-        
-        // Musim hujan: Oktober-Maret
-        // Musim kemarau: April-September
-        $isRainySeason = ($month >= 10 || $month <= 3);
-        
-        // FIXED: Sesuaikan probabilitas berdasarkan musim
-        if ($isRainySeason) {
-            // Musim hujan: 70% kemungkinan hujan, 30% tidak hujan
-            $willRain = (rand(1, 100) <= 70);
-            $baseRainfall = $willRain ? rand(5, 50) : rand(0, 3); // mm
-            $baseTemp = rand(24, 28); // Lebih sejuk saat musim hujan
-            $baseHumidity = rand(75, 95); // Lebih lembab
-        } else {
-            // Musim kemarau: 30% kemungkinan hujan, 70% tidak hujan
-            $willRain = (rand(1, 100) <= 30);
-            $baseRainfall = $willRain ? rand(2, 20) : rand(0, 1); // mm
-            $baseTemp = rand(28, 33); // Lebih panas
-            $baseHumidity = rand(60, 85); // Kurang lembab
+        $avgTemp = 28.0;
+        $avgHumidity = 80.0;
+        $avgWind = 8.0;
+
+        if (Schema::hasTable('weather_data')) {
+            $monthStats = DB::table('weather_data')
+                ->whereMonth('date', $month)
+                ->selectRaw('AVG(COALESCE(tavg, temperature)) as avg_t, AVG(COALESCE(rh_avg, humidity)) as avg_h, AVG(ff_avg) as avg_w')
+                ->first();
+
+            if ($monthStats && $monthStats->avg_t !== null) {
+                $avgTemp = (float) $monthStats->avg_t;
+                $avgHumidity = (float) ($monthStats->avg_h ?? 80.0);
+                $avgWind = $monthStats->avg_w !== null ? (float) $monthStats->avg_w * 3.6 : 8.0;
+            }
         }
-        
-        // FIXED: Tambahkan variasi berdasarkan kecamatan
-        $districtFactors = [
-            'Teluk Betung' => ['rain' => 1.2, 'temp' => -0.5], // Lebih basah, lebih sejuk
-            'Panjang' => ['rain' => 1.1, 'temp' => 0], // Sedikit lebih basah
-            'Kedaton' => ['rain' => 0.9, 'temp' => 0.5], // Sedikit lebih kering, lebih panas
-            'Sukarame' => ['rain' => 0.8, 'temp' => 0.3], // Lebih kering
+
+        // Apply deterministic geographic micro-climate adjustment by district
+        $districtOffsets = [
+            'Teluk Betung' => ['temp' => -0.4, 'humidity' => 3.0, 'wind' => 2.5],
+            'Panjang' => ['temp' => 0.3, 'humidity' => 1.5, 'wind' => 4.0],
+            'Bumi Waras' => ['temp' => 0.0, 'humidity' => 2.5, 'wind' => 2.0],
+            'Rajabasa' => ['temp' => -0.6, 'humidity' => 3.5, 'wind' => 0.5],
+            'Kemiling' => ['temp' => -0.8, 'humidity' => 3.0, 'wind' => 0.5],
+            'Langkapura' => ['temp' => -0.7, 'humidity' => 2.5, 'wind' => 0.5],
+            'Sukarame' => ['temp' => 0.2, 'humidity' => -1.5, 'wind' => 0.0],
+            'Kedaton' => ['temp' => 0.4, 'humidity' => -1.5, 'wind' => 0.0],
+            'Tanjung Karang' => ['temp' => 0.5, 'humidity' => -1.0, 'wind' => 0.5],
         ];
-        
-        $districtFactor = ['rain' => 1.0, 'temp' => 0];
-        foreach ($districtFactors as $key => $factor) {
-            if (strpos($district, $key) !== false) {
-                $districtFactor = $factor;
+
+        foreach ($districtOffsets as $prefix => $offset) {
+            if (stripos($district, $prefix) !== false) {
+                $avgTemp += $offset['temp'];
+                $avgHumidity = min(98.0, max(45.0, $avgHumidity + $offset['humidity']));
+                $avgWind = max(1.0, $avgWind + $offset['wind']);
                 break;
             }
         }
-        
-        // Apply district factor
-        $rainfall = round($baseRainfall * $districtFactor['rain'], 1);
-        $temperature = round($baseTemp + $districtFactor['temp'], 1);
-        $humidity = min(100, max(40, round($baseHumidity + ($willRain ? 5 : -5))));
-        
-        // FIXED: Tentukan kondisi cuaca berdasarkan curah hujan
-        $weatherCondition = $this->determineWeatherCondition($rainfall, $temperature, $humidity);
-        
+
         return [
-            'prediction_date' => $date,
-            'district' => $district,
-            'rainfall_prediction' => $rainfall,
-            'temperature' => $temperature,
-            'humidity' => $humidity,
-            'weather_condition' => $weatherCondition,
-            'feels_like' => round($temperature + ($humidity > 80 ? 2 : 0), 1),
-            'wind_speed' => $willRain ? rand(8, 25) : rand(5, 15),
-            'avg_distance' => round(rand(50, 500) / 1000, 3),
-            'k' => 5,
-            'k_value' => 5,
-            'confidence' => $willRain ? rand(75, 90) : rand(65, 85),
-            'training_samples' => rand(150, 300),
-            'training_data_count' => rand(150, 300),
-            'cloud_cover' => $willRain ? rand(60, 100) : rand(20, 70),
-            'nearest_neighbors' => $this->generateRealisticNeighbors($rainfall, $temperature, $humidity, $weatherCondition),
+            'temperature_c' => round($avgTemp, 1),
+            'humidity_percent' => round($avgHumidity, 1),
+            'wind_speed_kmh' => round($avgWind, 1),
         ];
     }
-    
-    /**
-     * FIXED: Tentukan kondisi cuaca dengan logika yang lebih baik
-     */
-    private function determineWeatherCondition($rainfall, $temperature, $humidity)
+
+    private function determineWeatherCondition(float $rainfall, float $temperature, float $humidity): string
     {
-        if ($rainfall <= 0.1) {
-            // Tidak hujan
-            if ($temperature >= 32 && $humidity < 70) {
+        if ($rainfall <= 0.5) {
+            if ($temperature >= 31.5 && $humidity < 72) {
                 return 'Cerah Panas';
-            } elseif ($temperature <= 25 && $humidity > 85) {
-                return 'Dingin Berkabut';
-            } elseif ($humidity > 70 && rand(1, 100) > 50) {
-                return 'Berawan';
-            } else {
-                return 'Cerah';
             }
-        } elseif ($rainfall <= 5) {
+            if ($temperature <= 24.5 && $humidity > 85) {
+                return 'Dingin Berkabut';
+            }
+            if ($humidity >= 78) {
+                return 'Berawan';
+            }
+            return 'Cerah';
+        }
+        if ($rainfall <= 5.0) {
             return 'Hujan Ringan';
-        } elseif ($rainfall <= 20) {
+        }
+        if ($rainfall <= 20.0) {
             return 'Hujan Sedang';
-        } else {
-            return 'Hujan Lebat';
         }
-    }
-    
-    private function generateRealisticNeighbors($baseRain, $baseTemp, $baseHumidity, $condition)
-    {
-        $neighbors = [];
-        $count = 10;
-        
-        for ($i = 0; $i < $count; $i++) {
-            // FIXED: Berikan variasi yang logis
-            $rainVariation = $baseRain > 0 ? 
-                round($baseRain * (0.7 + (rand(0, 60) / 100)), 1) : 
-                round(rand(0, 3), 1);
-                
-            $tempVariation = round($baseTemp + rand(-3, 3), 1);
-            $humidityVariation = min(100, max(40, $baseHumidity + rand(-15, 15)));
-            
-            $neighbors[] = [
-                'distance' => round(rand(100, 800) / 1000, 3),
-                'rainfall' => $rainVariation,
-                'temperature' => $tempVariation,
-                'humidity' => $humidityVariation,
-                'temperature_c' => $tempVariation,
-                'humidity_percent' => $humidityVariation,
-                'condition' => $this->determineWeatherCondition($rainVariation, $tempVariation, $humidityVariation)
-            ];
-        }
-        
-        // Urutkan berdasarkan distance
-        usort($neighbors, function($a, $b) {
-            return $a['distance'] <=> $b['distance'];
-        });
-        
-        return $neighbors;
+
+        return 'Hujan Lebat';
     }
 
-    private function saveKnnPrediction($predictionData)
+    private function estimateCloudCover(float $rainfall, float $humidity): int
+    {
+        if ($rainfall > 20) {
+            return 95;
+        }
+        if ($rainfall > 5) {
+            return 85;
+        }
+        if ($rainfall > 0.5) {
+            return 70;
+        }
+        if ($humidity > 82) {
+            return 65;
+        }
+        if ($humidity > 70) {
+            return 45;
+        }
+        return 25;
+    }
+
+    private function saveKnnPrediction(array $predictionData, array $inputFeatures): ?Prediction
     {
         try {
-            $prediction = Prediction::create([
-                'user_id' => Auth::id() ?? null,
+            return Prediction::create([
+                'user_id' => Auth::id(),
                 'kecamatan' => $predictionData['district'],
                 'prediction_date' => Carbon::parse($predictionData['prediction_date']),
                 'predicted_rainfall' => $predictionData['rainfall_prediction'],
+                'confidence_level' => $predictionData['confidence'],
+                'algorithm_used' => 'K-Nearest Neighbors (KNN Euclidean Weighted)',
                 'predicted_temperature' => $predictionData['temperature'],
                 'predicted_humidity' => $predictionData['humidity'],
                 'predicted_wind_speed' => $predictionData['wind_speed'],
-                'predicted_wind_direction' => ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][rand(0, 7)],
-                'flood_risk_level' => $this->calculateFloodRisk($predictionData['rainfall_prediction']),
-                'additional_data' => json_encode([
-                    'knn_data' => [
-                        'k_value' => $predictionData['k'],
-                        'confidence' => $predictionData['confidence'],
-                        'avg_distance' => $predictionData['avg_distance'],
-                        'training_samples' => $predictionData['training_samples'],
-                        'nearest_neighbors_count' => count($predictionData['nearest_neighbors']),
-                    ],
-                    'prediction_details' => $predictionData,
-                    'algorithm_used' => 'K-Nearest Neighbors (KNN)',
+                'predicted_wind_direction' => 'SE',
+                'flood_risk_level' => $predictionData['flood_risk_level'],
+                'weather_condition' => $predictionData['weather_condition'],
+                'input_parameters' => $inputFeatures,
+                'additional_data' => [
+                    'k_value' => $predictionData['k'],
+                    'avg_distance' => $predictionData['avg_distance'],
+                    'training_samples' => $predictionData['training_samples'],
+                    'input_mode' => $predictionData['input_mode'],
+                    'nearest_neighbors' => array_slice($predictionData['nearest_neighbors'], 0, 5),
                     'generated_at' => now()->toDateTimeString(),
-                ], JSON_PRETTY_PRINT)
+                ],
             ]);
-            
-            Log::info('Prediksi berhasil disimpan ke database', ['id' => $prediction->id]);
-            return $prediction;
-            
         } catch (\Exception $e) {
             Log::error('Gagal menyimpan prediksi: ' . $e->getMessage());
             return null;
         }
-    }
-
-    private function calculateFloodRisk($rainfall)
-    {
-        if ($rainfall == 0) return rand(5, 15);
-        if ($rainfall <= 10) return rand(20, 40);
-        if ($rainfall <= 30) return rand(45, 65);
-        if ($rainfall <= 50) return rand(70, 85);
-        return rand(85, 95);
     }
 }
